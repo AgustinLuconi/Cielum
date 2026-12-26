@@ -18,7 +18,7 @@ export interface City { name: string; lat: number; lon: number }
 export const sameCity = (a: City, b: City) => a.lat === b.lat && a.lon === b.lon;
 export interface Place extends City { region: string }
 
-async function json<T>(url: string, signal?: AbortSignal): Promise<T> {
+export async function json<T>(url: string, signal?: AbortSignal): Promise<T> {
   const limit = AbortSignal.timeout(12_000);
   const r = await fetch(url, { signal: signal ? AbortSignal.any([signal, limit]) : limit });
   if (!r.ok) throw new Error(`Error ${r.status}`);
@@ -82,7 +82,7 @@ export function warning({ hourly: h }: Forecast, now: string): string {
     for (let i = start; i < Math.min(start + 24, h.time.length); i++) { const v = h[key][i]; if (has(v) && test(v)) return i; }
     return -1;
   };
-  const when = (i: number) => `${h.time[i].slice(0, 10) === now.slice(0, 10) ? 'hoy ' : 'mañana '}a las ${Number(h.time[i].slice(11, 13))} h`;
+  const when = (i: number) => `${h.time[i].slice(0, 10) === now.slice(0, 10) ? 'hoy ' : 'mañana '}a las ${Number(h.time[i].slice(11, 13))}\u00a0h`;
   let i: number;
   if ((i = find('weather_code', isHail)) >= 0) return `Tormenta y posible granizo ${when(i)}`;
   if ((i = find('weather_code', (c) => c === 95)) >= 0) return `Posible tormenta ${when(i)}`;

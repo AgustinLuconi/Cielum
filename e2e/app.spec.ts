@@ -1,10 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
 import { sampleWeather } from '../src/lib/sample';
 
+// Una tormenta que cruza la zona de oeste a este y llega al centro a la hora 6
+const storm = (url: string) => {
+  const p = new URL(url).searchParams, lat = p.get('latitude')!.split(',').map(Number), lon = p.get('longitude')!.split(',').map(Number), n = lat.length, start = Math.floor(Date.now() / 36e5) * 3600;
+  return lat.map((a, i) => ({ hourly: { time: Array.from({ length: 24 }, (_, h) => start + h * 3600), precipitation: Array.from({ length: 24 }, (_, h) => { const x = lon[(n - 1) / 2] - 4 + h * 0.6, y = lat[(n - 1) / 2] + 0.4; return +(14 * Math.exp(-(((lon[i] - x) / 0.75) ** 2) - ((a - y) / 0.9) ** 2)).toFixed(1); }) } }));
+};
 const cors = { 'access-control-allow-origin': '*' };
 test.beforeEach(async ({ context, page }) => {
   const w = sampleWeather();
-  await context.route('https://api.open-meteo.com/**', (r) => r.fulfill({ json: r.request().url().includes('&current=') ? { current: { temperature_2m: 18.4 } } : w.forecast, headers: cors }));
+  await context.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ json: { version: 8, sources: {}, layers: [{ id: 'fondo', type: 'background', paint: { 'background-color': r.request().url().endsWith('dark') ? '#1b2433' : '#e8ecef' } }] }, headers: cors }));
+  await context.route('https://api.open-meteo.com/**', (r) => r.fulfill({ json: r.request().url().includes('forecast_hours') ? storm(r.request().url()) : r.request().url().includes('&current=') ? { current: { temperature_2m: 18.4 } } : w.forecast, headers: cors }));
   await context.route('https://air-quality-api.open-meteo.com/**', (r) => r.fulfill({ json: w.air, headers: cors }));
   await context.route('https://geocoding-api.open-meteo.com/**', (r) => r.fulfill({ json: { results: [{ name: 'San Rafael', admin1: 'Mendoza', country: 'Argentina', latitude: -34.6, longitude: -68.3 }] }, headers: cors }));
   page.on('pageerror', (e) => { throw e; });
@@ -18,7 +24,7 @@ for (const [w, h] of [[320, 568], [390, 844], [768, 1024], [844, 390], [1440, 90
     await expect(page.getByRole('heading', { name: 'Mendoza', exact: true })).toBeVisible();
     await setHour(page, 14);
     await expect(page.getByTestId('temp')).toHaveText('33°');
-    const views = w < 700 ? ['Hoy', 'Datos', '10 días'] : [''];
+    const views = w < 700 ? ['Hoy', 'Datos', '10 días', 'Lluvia'] : [''];
     for (const v of views) {
       if (v) await page.getByRole('navigation').getByRole('button', { name: v }).click();
       await page.waitForTimeout(1300);
@@ -66,6 +72,30 @@ test('guarda y quita ciudades', async ({ page }) => {
   await open();
   await page.getByRole('button', { name: 'Quitar Mendoza de guardadas' }).click();
   await expect(page.getByRole('button', { name: 'Guardar Mendoza' })).toBeVisible();
+});
+
+test('muestra cómo avanza la lluvia', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('button', { name: 'Lluvia' }).click();
+  await expect(page.getByText(/La lluvia llega a Mendoza cerca de las \d+ h/)).toBeVisible();
+  const time = page.getByTestId('rain-time'), before = await time.textContent();
+  await page.getByRole('button', { name: 'Ver cómo avanza la lluvia' }).click();
+  await expect(time).not.toHaveText(before!);
+  await page.getByRole('button', { name: 'Pausar' }).click();
+  await page.getByLabel('Hora del mapa').fill('6');
+  await page.waitForTimeout(800);
+  // La tormenta tiene que verse de verdad sobre el mapa, no solo en el texto
+  const shot = await page.locator('.maplibregl-canvas').screenshot();
+  const colored = await page.evaluate(async (b64) => {
+    const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext('2d')!; c.drawImage(img, 0, 0);
+    const d = c.getImageData(0, 0, img.width, img.height).data; let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 60) n++;
+    return n / (d.length / 4);
+  }, shot.toString('base64'));
+  expect(colored).toBeGreaterThan(0.03);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/lluvia.png` });
 });
 
 test('modo oscuro', async ({ page }) => {
