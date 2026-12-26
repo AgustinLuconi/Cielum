@@ -5,6 +5,7 @@ import { Clock } from './components/Clock';
 import { Days } from './components/Days';
 import { InstallDialog, SearchDialog } from './components/Dialogs';
 import { Hero } from './components/Hero';
+import { RainSection } from './components/RainSection';
 import { Panels } from './components/Panels';
 import { Icon } from './components/ui';
 import { APP_NAME, DEMO } from './config';
@@ -14,7 +15,8 @@ import { makeView } from './lib/view';
 import { clock, dateText, fetchWeather, localNow, sameCity, warning, type City } from './lib/weather';
 
 const MENDOZA: City = { name: 'Mendoza', lat: -32.8908, lon: -68.8272 };
-const TABS = [['hoy', 'Hoy'], ['datos', 'Datos'], ['dias', '10 días']] as const;
+const TABS = [['hoy', 'Hoy'], ['datos', 'Datos'], ['dias', '10 días'], ['mapa', 'Lluvia']] as const;
+const SHOWN = TABS.filter(([id]) => !(DEMO && id === 'mapa')); // la vista previa no tiene conexión para el mapa
 
 export function App() {
   const [city, setCity] = useStored('cielum.city', MENDOZA);
@@ -38,12 +40,12 @@ export function App() {
   const show = (t: string) => (tab === t ? '' : 'max-md:hidden');
 
   return (
-    <div className="min-h-dvh max-md:pb-[calc(63px+env(safe-area-inset-bottom))] md:grid md:grid-cols-[minmax(330px,5fr)_minmax(0,6fr)] md:grid-rows-[auto_1fr] md:items-start xl:grid-cols-[minmax(380px,30fr)_minmax(0,42fr)_minmax(360px,28fr)] xl:grid-rows-1">
-      <main className={`flex min-h-[calc(100dvh-63px-env(safe-area-inset-bottom))] flex-col border-line md:sticky md:top-[min(0px,calc(100vh-760px))] md:row-span-2 md:h-[max(100vh,760px)] md:min-h-0 md:border-r xl:row-span-1 ${show('hoy')}`}>
+    <div className="min-h-dvh max-md:pb-[calc(63px+env(safe-area-inset-bottom))] md:grid md:grid-cols-[minmax(330px,5fr)_minmax(0,6fr)] md:grid-rows-[auto_auto_1fr] md:items-start xl:grid-cols-[minmax(380px,30fr)_minmax(0,42fr)_minmax(360px,28fr)] xl:grid-rows-[auto_1fr]">
+      <main className={`flex min-h-[calc(100dvh-63px-env(safe-area-inset-bottom))] flex-col border-line md:sticky md:top-[min(0px,calc(100vh-760px))] md:row-span-3 md:h-[max(100vh,760px)] md:min-h-0 md:border-r xl:row-span-2 ${show('hoy')}`}>
         <Hero view={view} city={city.name} status={status} onRetry={failed && !DEMO ? () => void q.refetch() : undefined} onSearch={DEMO ? undefined : () => setDialog('search')} onInstall={DEMO ? undefined : install} />
         <Clock view={view} alert={warning(f, local)} onHour={(hour) => setChosen({ date: pick.date, hour })} />
       </main>
-      <section className={`px-5 pt-[calc(20px+env(safe-area-inset-top))] pb-4 md:px-[clamp(20px,3vw,40px)] md:pt-7 ${show('datos')}`}>
+      <section className={`px-5 pt-[calc(20px+env(safe-area-inset-top))] pb-4 md:px-[clamp(20px,3vw,40px)] md:pt-7 xl:row-span-2 ${show('datos')}`}>
         <h2 className="num text-[28px]">Todos los datos</h2>
         <p className="mt-1 mb-5 text-mute">{city.name}, {dateText(view.date, { weekday: 'long', day: 'numeric' }).toLowerCase()} a las {clock(pick.hour)}</p>
         <Panels view={view} from={view.date === local.slice(0, 10) ? Number(local.slice(11, 13)) : 0} />
@@ -54,8 +56,14 @@ export function App() {
         <Days forecast={f} selected={day} onSelect={(i) => setChosen({ date: dates[i], hour: pick.hour })} />
         <p className="note mt-5">Datos: <a className="text-azul underline" href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Los avisos salen del pronóstico y no reemplazan las alertas oficiales.</p>
       </section>
-      <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-3 border-t border-line bg-fondo px-3 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom))] md:hidden">
-        {TABS.map(([id, name]) => (
+      {!DEMO && (
+        <section className={`flex flex-col px-5 pt-[calc(20px+env(safe-area-inset-top))] pb-5 max-md:min-h-[calc(100dvh-63px-env(safe-area-inset-bottom))] md:px-[clamp(20px,3vw,40px)] md:pt-3 md:pb-8 ${show('mapa')}`}>
+          <h2 className="num mb-1 text-[28px]">Mapa de lluvia</h2>
+          <RainSection city={city} offset={f.utc_offset_seconds} />
+        </section>
+      )}
+      <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-10 grid auto-cols-fr grid-flow-col border-t border-line bg-fondo px-3 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom))] md:hidden">
+        {SHOWN.map(([id, name]) => (
           <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); scrollTo(0, 0); }} className="small relative h-[50px] font-semibold text-mute transition-colors aria-[current]:font-bold aria-[current]:text-azul">
             {tab === id && <motion.i layoutId="tab" className="absolute inset-0 rounded-[14px] bg-celeste" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
             <span className="relative grid justify-items-center"><Icon name={id} size={22} />{name}</span>

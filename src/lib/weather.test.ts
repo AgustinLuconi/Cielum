@@ -2,6 +2,7 @@ import { describe as group, expect, it } from 'vitest';
 import { curvePath } from './curve';
 import { moonFlip, moonLight, moonName, moonPhase } from './moon';
 import { goOut } from './outdoor';
+import { rainColor, rainGrid, rainText, SIDE, type Rain } from './rain';
 import { sampleWeather } from './sample';
 import { makeView } from './view';
 import { dayValues, describe, localNow, warning } from './weather';
@@ -20,7 +21,7 @@ group('pronóstico', () => {
   });
   it('avisa el granizo antes que otros avisos y solo dentro de 24 horas', () => {
     const { forecast: f } = sampleWeather();
-    expect(warning(f, `${f.daily.time[0]}T13:00`)).toBe('Tormenta y posible granizo hoy a las 20 h');
+    expect(warning(f, `${f.daily.time[0]}T13:00`)).toBe('Tormenta y posible granizo hoy a las 20\u00a0h');
     expect(warning(f, `${f.daily.time[3]}T00:00`)).toBe('');
   });
   it('describe el cielo', () => {
@@ -72,4 +73,24 @@ it('la curva no se sale de su caja', () => {
   const ys = [...p.line.matchAll(/,(-?[\d.]+)/g)].map((m) => Number(m[1]));
   expect(Math.min(...ys)).toBeGreaterThanOrEqual(30);
   expect(Math.max(...ys)).toBeLessThanOrEqual(123);
+});
+
+group('mapa de lluvia', () => {
+  it('pone la ciudad en el centro, también cerca de la línea de fecha', () => {
+    const { points } = rainGrid(city), c = points[(SIDE * SIDE - 1) / 2];
+    expect(c.lat).toBeCloseTo(city.lat, 5);
+    expect(c.lon).toBeCloseTo(city.lon, 5);
+    expect(rainGrid({ name: 'Fiyi', lat: -18, lon: 179 }).points.every((p) => Math.abs(p.lon) <= 180)).toBe(true);
+  });
+  it('resume cuándo llega la lluvia', () => {
+    const make = (mm: number[], around = 0): Rain => ({ times: mm.map((_, h) => h * 3600), frames: mm.map((v) => new Float32Array(SIDE * SIDE).fill(around).with((SIDE * SIDE - 1) / 2, v)) });
+    expect(rainText(make([0, 0, 3]), 'Mendoza', 10 * 3600)).toBe('La lluvia llega a Mendoza cerca de las 12\u00a0h');
+    expect(rainText(make([1, 1, 0]), 'Mi ubicación', 0)).toBe('Lluvia en tu ubicación hasta cerca de las 2\u00a0h');
+    expect(rainText(make([0, 0], 4), 'Mendoza', 0)).toBe('Lluvia en la zona, pero no se espera en Mendoza');
+    expect(rainText(make([0, 0]), 'Mendoza', 0)).toContain('Sin lluvia');
+  });
+  it('no pinta nada donde no llueve', () => {
+    expect(rainColor(0)[3]).toBe(0);
+    expect(rainColor(50)[3]).toBeGreaterThan(0.8);
+  });
 });

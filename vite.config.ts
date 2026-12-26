@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => ({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
       includeAssets: ['icons/*.png'],
-      workbox: { globPatterns: ['**/*.{js,css,html,png,woff2}'], globIgnores: ['**/*vietnamese*'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,png,woff2}'], globIgnores: ['**/*vietnamese*', '**/RainMap*', '**/maplibre*'], maximumFileSizeToCacheInBytes: 1_000_000 },
       manifest: {
         id: './', name: 'Cielum', short_name: 'Cielum', lang: 'es-AR',
         description: 'Todos los datos del clima, hora por hora, para cualquier ciudad.',
