@@ -78,7 +78,7 @@ test('muestra cómo avanza la lluvia', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.getByRole('navigation').getByRole('button', { name: 'Lluvia' }).click();
-  await expect(page.getByText(/La lluvia llega a Mendoza cerca de las \d+ h/)).toBeVisible();
+  await expect(page.getByText(/La lluvia llega a Mendoza cerca de las \d+\sh/)).toBeVisible();
   const time = page.getByTestId('rain-time'), before = await time.textContent();
   await page.getByRole('button', { name: 'Ver cómo avanza la lluvia' }).click();
   await expect(time).not.toHaveText(before!);
