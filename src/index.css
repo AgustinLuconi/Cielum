@@ -1,0 +1,47 @@
+@import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
+
+@theme {
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+  --breakpoint-*: initial;
+  --breakpoint-md: 700px;
+  --breakpoint-xl: 1240px;
+  --color-ink: #0e2238;
+  --color-mute: #4a5d73;
+  --color-line: #d6dfe8;
+  --color-azul: #1257a6;
+  --color-celeste: #e4f0fb;
+  --color-calor: #c2410c;
+  --color-noche: #14233f;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-white font-sans text-[15px] leading-[1.4] text-ink tabular-nums; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-azul); outline-offset: 2px; }
+  sub { line-height: 0; }
+}
+
+@utility num { font-weight: 700; font-stretch: 85%; line-height: 1.25; }
+@utility small { font-size: 13px; }
+@utility note { font-size: 13px; color: var(--color-mute); }
+
+.slider { opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.slider::-webkit-slider-thumb { width: 24px; height: 128px; }
+
+.sway { transform-origin: 74px 74px; animation: sway 1.6s ease-in-out infinite alternate; }
+.gust { stroke-dasharray: 34 120; animation: gust 2.4s linear infinite; }
+.halo { animation: halo 3s ease-in-out infinite alternate; }
+.enter > * { animation: enter 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) backwards; animation-delay: calc(sibling-index() * 45ms); }
+.grow { transform-origin: left; animation: grow 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+dialog[open] { animation: enter 0.28s ease-out; }
+@keyframes sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes gust { from { stroke-dashoffset: 154; } to { stroke-dashoffset: 0; } }
+@keyframes halo { from { opacity: 0.15; } to { opacity: 0.4; } }
+@keyframes enter { from { opacity: 0; transform: translateY(18px); } }
+@keyframes grow { from { transform: scaleX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

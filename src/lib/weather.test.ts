@@ -1,0 +1,53 @@
+import { describe as group, expect, it } from 'vitest';
+import { curvePath } from './curve';
+import { moonFlip, moonLight, moonName, moonPhase } from './moon';
+import { sampleWeather } from './sample';
+import { makeView } from './view';
+import { dayValues, describe, localNow, warning } from './weather';
+
+const city = { name: 'Mendoza', lat: -32.9, lon: -68.8 };
+
+group('pronóstico', () => {
+  it('ubica los valores por hora aunque falte una por cambio de horario', () => {
+    const v = dayValues({ time: ['2026-01-01T00:00', '2026-01-01T02:00', '2026-01-02T00:00'], x: [1, 3, 9] }, 'x', '2026-01-01');
+    expect(v.slice(0, 3)).toEqual([1, null, 3]);
+    expect(v).toHaveLength(24);
+  });
+  it('usa la hora de la ciudad y no la del dispositivo', () => {
+    const { forecast } = sampleWeather();
+    expect(localNow({ ...forecast, utc_offset_seconds: -10800 }, Date.UTC(2026, 11, 27, 1)).slice(0, 13)).toBe('2026-12-26T22');
+  });
+  it('avisa el granizo antes que otros avisos y solo dentro de 24 horas', () => {
+    const { forecast: f } = sampleWeather();
+    expect(warning(f, `${f.daily.time[0]}T13:00`)).toBe('Tormenta y posible granizo hoy a las 20 h');
+    expect(warning(f, `${f.daily.time[3]}T00:00`)).toBe('');
+  });
+  it('describe el cielo', () => {
+    expect(describe(0, true)).toBe('Soleado');
+    expect(describe(null)).toBe('s/d');
+  });
+  it('arma el cielo de día, de noche y con tormenta', () => {
+    const w = sampleWeather();
+    expect(makeView(w, city, 3, 13).sky.el).toBeGreaterThan(0.9);
+    expect(makeView(w, city, 3, 1).sky.el).toBeLessThan(0);
+    expect(makeView(w, city, 0, 20).sky).toMatchObject({ rain: 1, storm: 1 });
+  });
+  it('sigue andando sin datos de aire', () => {
+    expect(makeView({ ...sampleWeather(), air: null }, city, 0, 13).hasAir).toBe(false);
+  });
+});
+
+group('luna', () => {
+  it('reconoce lunas conocidas', () => {
+    expect(moonName(moonPhase(Date.UTC(2024, 3, 8, 18)))).toBe('Luna nueva'); // eclipse solar del 8/4/2024
+    expect(moonLight(moonPhase(Date.UTC(2025, 2, 14, 7)))).toBeGreaterThan(97); // eclipse lunar del 14/3/2025
+  });
+  it('se invierte en el hemisferio sur', () => expect(moonFlip(0.2, -33)).toBe(-moonFlip(0.2, 40)));
+});
+
+it('la curva no se sale de su caja', () => {
+  const p = curvePath(Array.from({ length: 24 }, (_, i) => i % 2), 23, 360);
+  const ys = [...p.line.matchAll(/,(-?[\d.]+)/g)].map((m) => Number(m[1]));
+  expect(Math.min(...ys)).toBeGreaterThanOrEqual(30);
+  expect(Math.max(...ys)).toBeLessThanOrEqual(123);
+});

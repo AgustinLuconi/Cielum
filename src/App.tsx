@@ -1,0 +1,68 @@
+import { useQuery } from '@tanstack/react-query';
+import { motion } from 'motion/react';
+import { useMemo, useState } from 'react';
+import { Clock } from './components/Clock';
+import { Days } from './components/Days';
+import { InstallDialog, SearchDialog } from './components/Dialogs';
+import { Hero } from './components/Hero';
+import { Panels } from './components/Panels';
+import { Icon } from './components/ui';
+import { APP_NAME, DEMO } from './config';
+import { useInstall, useNow, useStored } from './lib/hooks';
+import { sampleWeather } from './lib/sample';
+import { makeView } from './lib/view';
+import { clock, dateText, fetchWeather, localNow, warning, type City } from './lib/weather';
+
+const MENDOZA: City = { name: 'Mendoza', lat: -32.8908, lon: -68.8272 };
+const TABS = [['hoy', 'Hoy'], ['datos', 'Datos'], ['dias', '10 días']] as const;
+
+export function App() {
+  const [city, setCity] = useStored('cielum.city', MENDOZA);
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>('hoy');
+  const [chosen, setChosen] = useState<{ date: string; hour: number } | null>(null); // null = ahora
+  const [dialog, setDialog] = useState<'' | 'search' | 'install'>('');
+  const now = useNow(), install = useInstall(() => setDialog('install'));
+
+  const q = useQuery({ queryKey: ['weather', city.lat, city.lon], queryFn: ({ signal }) => fetchWeather(city, signal), enabled: !DEMO, staleTime: 15 * 60_000, refetchInterval: 15 * 60_000 });
+  const failed = DEMO || q.isError || q.fetchStatus === 'paused';
+  const sample = useMemo(() => (failed && !q.data ? sampleWeather() : null), [failed, q.data]);
+  const weather = q.data ?? sample;
+
+  if (!weather) return <main className="grid min-h-dvh place-items-center bg-[#97d0f4] p-6 text-center"><div role="status"><h1 className="num text-4xl">{APP_NAME}</h1><p className="mt-1">Cargando el pronóstico…</p></div></main>;
+
+  const f = weather.forecast, local = localNow(f, now), dates = f.daily.time;
+  const pick = chosen && dates.includes(chosen.date) ? chosen : { date: local.slice(0, 10), hour: Number(local.slice(11, 13)) };
+  const day = Math.max(0, dates.indexOf(pick.date)), view = makeView(weather, city, day, pick.hour);
+  const status = DEMO ? 'Vista previa con datos de ejemplo' : sample ? 'No se pudo conectar. Estos son datos de ejemplo.' : failed ? `Sin conexión. Último dato: ${new Date(q.dataUpdatedAt).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '';
+  const show = (t: string) => (tab === t ? '' : 'max-md:hidden');
+
+  return (
+    <div className="min-h-dvh max-md:pb-[calc(63px+env(safe-area-inset-bottom))] md:grid md:grid-cols-[minmax(330px,5fr)_minmax(0,6fr)] md:grid-rows-[auto_1fr] md:items-start xl:grid-cols-[minmax(380px,30fr)_minmax(0,42fr)_minmax(360px,28fr)] xl:grid-rows-1">
+      <main className={`flex min-h-[calc(100dvh-63px-env(safe-area-inset-bottom))] flex-col border-line md:sticky md:top-[min(0px,calc(100vh-760px))] md:row-span-2 md:h-[max(100vh,760px)] md:min-h-0 md:border-r xl:row-span-1 ${show('hoy')}`}>
+        <Hero view={view} city={city.name} status={status} onRetry={failed && !DEMO ? () => void q.refetch() : undefined} onSearch={DEMO ? undefined : () => setDialog('search')} onInstall={DEMO ? undefined : install} />
+        <Clock view={view} alert={warning(f, local)} onHour={(hour) => setChosen({ date: pick.date, hour })} />
+      </main>
+      <section className={`px-5 pt-[calc(20px+env(safe-area-inset-top))] pb-4 md:px-[clamp(20px,3vw,40px)] md:pt-7 ${show('datos')}`}>
+        <h2 className="num text-[28px]">Todos los datos</h2>
+        <p className="mt-1 mb-5 text-mute">{city.name}, {dateText(view.date, { weekday: 'long', day: 'numeric' }).toLowerCase()} a las {clock(pick.hour)}</p>
+        <Panels view={view} />
+      </section>
+      <section className={`px-5 pt-[calc(20px+env(safe-area-inset-top))] pb-7 md:px-[clamp(20px,3vw,40px)] md:pt-3 xl:pt-7 ${show('dias')}`}>
+        <h2 className="num text-[28px]">Próximos 10 días</h2>
+        <p className="mt-1 mb-5 text-mute">Tocá un día para verlo hora por hora</p>
+        <Days forecast={f} selected={day} onSelect={(i) => setChosen({ date: dates[i], hour: pick.hour })} />
+        <p className="note mt-5">Datos: <a className="text-azul underline" href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Los avisos salen del pronóstico y no reemplazan las alertas oficiales.</p>
+      </section>
+      <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-3 border-t border-[#c9d5e0] bg-white px-3 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom))] md:hidden">
+        {TABS.map(([id, name]) => (
+          <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); scrollTo(0, 0); }} className="small relative h-[50px] font-semibold text-mute transition-colors aria-[current]:font-bold aria-[current]:text-azul">
+            {tab === id && <motion.i layoutId="tab" className="absolute inset-0 rounded-[14px] bg-celeste" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+            <span className="relative grid justify-items-center"><Icon name={id} size={22} />{name}</span>
+          </button>
+        ))}
+      </nav>
+      {dialog === 'search' && <SearchDialog onClose={() => setDialog('')} onPick={(c) => { setCity(c); setChosen(null); setDialog(''); }} />}
+      {dialog === 'install' && <InstallDialog onClose={() => setDialog('')} />}
+    </div>
+  );
+}
