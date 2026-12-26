@@ -15,6 +15,7 @@ export interface Forecast {
 export interface Air { hourly: Series<AirKey> }
 export interface Weather { forecast: Forecast; air: Air | null }
 export interface City { name: string; lat: number; lon: number }
+export const sameCity = (a: City, b: City) => a.lat === b.lat && a.lon === b.lon;
 export interface Place extends City { region: string }
 
 async function json<T>(url: string, signal?: AbortSignal): Promise<T> {
@@ -34,6 +35,13 @@ export async function fetchWeather({ lat, lon }: City, signal?: AbortSignal): Pr
   return { forecast, air };
 }
 
+/** Temperatura actual de varias ciudades en un solo pedido */
+export async function fetchCurrent(cities: City[], signal?: AbortSignal): Promise<Num[]> {
+  interface Now { current: { temperature_2m: Num } }
+  const r = await json<Now | Now[]>(`https://api.open-meteo.com/v1/forecast?latitude=${cities.map((c) => c.lat)}&longitude=${cities.map((c) => c.lon)}&current=temperature_2m`, signal);
+  return [r].flat().map((x) => x.current.temperature_2m);
+}
+
 export async function searchCities(q: string, signal?: AbortSignal): Promise<Place[]> {
   interface Hit { name: string; admin1?: string; country?: string; latitude: number; longitude: number }
   const { results = [] } = await json<{ results?: Hit[] }>(`https://geocoding-api.open-meteo.com/v1/search?count=8&language=es&name=${encodeURIComponent(q)}`, signal);
@@ -47,6 +55,8 @@ export const isHail = (c: Num) => c === 96 || c === 99;
 
 export const has = (v: Num | undefined): v is number => v !== null && v !== undefined && !Number.isNaN(v);
 export const num = (v: Num | undefined, digits = 0) => (has(v) ? v.toLocaleString('es-AR', { maximumFractionDigits: digits }) : 's/d');
+export const pick = (v: number, steps: [number, string][], last: string) => steps.find(([limit]) => v < limit)?.[1] ?? last;
+export const uvLevel = (v: number) => pick(v, [[2.5, 'bajo'], [5.5, 'moderado'], [7.5, 'alto'], [10.5, 'muy alto']], 'extremo');
 export const clock = (h: number) => `${String(h).padStart(2, '0')}:00`;
 export const minutes = (iso: string) => Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16));
 export function dateText(date: string, options: Intl.DateTimeFormatOptions) {

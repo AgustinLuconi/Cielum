@@ -28,7 +28,7 @@ export function Hero({ view, city, status, onRetry, onSearch, onInstall }: Props
             <div>{dateText(date, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
           </div>
           {onInstall && <IconButton name="install" label="Instalar la app" onClick={onInstall} />}
-          {onSearch && <IconButton name="search" label="Buscar otra ciudad" onClick={onSearch} />}
+          {onSearch && <IconButton name="search" label="Ciudades" onClick={onSearch} />}
         </div>
         <div className="mt-3.5 flex flex-wrap items-end gap-x-4 gap-y-2.5">
           <div data-testid="temp" className="text-[clamp(6rem,32vw,8rem)]/[0.82] font-bold tracking-[-0.03em] md:text-[clamp(6rem,11vw,9rem)]/[0.82]" style={{ fontStretch: '78%' }}>
@@ -43,7 +43,7 @@ export function Hero({ view, city, status, onRetry, onSearch, onInstall }: Props
         </div>
       </div>
       {status && (
-        <p role="status" className="relative mx-5 mt-3.5 flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2 text-sm text-ink">
+        <p role="status" className="relative mx-5 mt-3.5 flex items-center justify-between gap-3 rounded-lg bg-fondo px-3 py-2 text-sm text-ink">
           {status}{onRetry && <button type="button" onClick={onRetry} className="min-h-8 shrink-0 px-1 font-bold text-azul">Reintentar</button>}
         </p>
       )}

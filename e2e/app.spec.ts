@@ -4,7 +4,7 @@ import { sampleWeather } from '../src/lib/sample';
 const cors = { 'access-control-allow-origin': '*' };
 test.beforeEach(async ({ context, page }) => {
   const w = sampleWeather();
-  await context.route('https://api.open-meteo.com/**', (r) => r.fulfill({ json: w.forecast, headers: cors }));
+  await context.route('https://api.open-meteo.com/**', (r) => r.fulfill({ json: r.request().url().includes('&current=') ? { current: { temperature_2m: 18.4 } } : w.forecast, headers: cors }));
   await context.route('https://air-quality-api.open-meteo.com/**', (r) => r.fulfill({ json: w.air, headers: cors }));
   await context.route('https://geocoding-api.open-meteo.com/**', (r) => r.fulfill({ json: { results: [{ name: 'San Rafael', admin1: 'Mendoza', country: 'Argentina', latitude: -34.6, longitude: -68.3 }] }, headers: cors }));
   page.on('pageerror', (e) => { throw e; });
@@ -43,8 +43,8 @@ test('elige día, hora y capa', async ({ page }) => {
 
 test('busca una ciudad, la recuerda y abre sin conexión', async ({ page, context }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Buscar otra ciudad' }).click();
-  await page.getByLabel('Nombre de la ciudad').fill('San Raf');
+  await page.getByRole('button', { name: 'Ciudades' }).click();
+  await page.getByLabel('Buscar otra ciudad').fill('San Raf');
   await page.getByRole('button', { name: /San Rafael/ }).click();
   const title = page.getByRole('heading', { name: 'San Rafael', exact: true });
   await expect(title).toBeVisible();
@@ -54,6 +54,36 @@ test('busca una ciudad, la recuerda y abre sin conexión', async ({ page, contex
   await context.setOffline(true);
   await page.reload();
   await expect(title).toBeVisible();
+});
+
+test('guarda y quita ciudades', async ({ page }) => {
+  await page.goto('/');
+  const open = () => page.getByRole('button', { name: 'Ciudades' }).click();
+  await open();
+  await page.getByRole('button', { name: 'Guardar Mendoza' }).click();
+  await expect(page.getByRole('button', { name: 'Mendoza 18°' })).toBeVisible();
+  await page.reload();
+  await open();
+  await page.getByRole('button', { name: 'Quitar Mendoza de guardadas' }).click();
+  await expect(page.getByRole('button', { name: 'Guardar Mendoza' })).toBeVisible();
+});
+
+test('modo oscuro', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Todos los datos' })).toBeVisible();
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(12, 21, 36)');
+  if (!process.env.SHOTS) return;
+  await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOTS}/oscuro.png` });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(800); await page.screenshot({ path: `${process.env.SHOTS}/oscuro-hoy.png` });
+  await page.getByRole('navigation').getByRole('button', { name: 'Datos' }).click();
+  await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOTS}/oscuro-datos.png` });
+  await page.getByRole('navigation').getByRole('button', { name: 'Hoy' }).click();
+  await page.getByRole('button', { name: 'Ciudades' }).click();
+  await page.getByRole('button', { name: 'Guardar Mendoza' }).click();
+  await page.waitForTimeout(800); await page.screenshot({ path: `${process.env.SHOTS}/oscuro-ciudades.png` });
 });
 
 test('sin conexión y sin datos guardados, avisa que son de ejemplo', async ({ page, context }) => {

@@ -2,7 +2,8 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useRef } from 'react';
 import { moonLight, moonName } from '../lib/moon';
 import type { View } from '../lib/view';
-import { describe, has, isHail, num, type Num } from '../lib/weather';
+import { describe, has, isHail, num, pick, uvLevel, type Num } from '../lib/weather';
+import { GoOut } from './GoOut';
 import { Panel, Scale, ScaleRow, Stat } from './ui';
 
 const HEAT = 'linear-gradient(90deg,#4C8FD6,#8FC7E8 30%,#F4D27A 58%,#EE8A3C 78%,#C2410C)';
@@ -11,7 +12,6 @@ const AQI = 'linear-gradient(90deg,#3FA66B,#E9C94B 25%,#EE8A3C 45%,#C73E3A 62%,#
 const UV = ['#D9C9EC', '#D0BBE8', '#C6ADE3', '#BB9EDD', '#B08FD7', '#A47FD0', '#986FC9', '#8C5FC1', '#814FB9', '#763FB1', '#6B2FA8'];
 const DIRECTIONS = ['norte', 'noreste', 'este', 'sudeste', 'sur', 'sudoeste', 'oeste', 'noroeste'];
 const heat = (t: number) => ((t + 10) / 55) * 100;
-const pick = (v: number, steps: [number, string][], last: string) => steps.find(([limit]) => v < limit)?.[1] ?? last;
 const useMove = () => (useReducedMotion() ? { duration: 0 } : ({ type: 'spring', stiffness: 160, damping: 20 } as const));
 
 function Compass({ from, speed, name }: { from: Num; speed: number; name: string }) {
@@ -20,12 +20,12 @@ function Compass({ from, speed, name }: { from: Num; speed: number; name: string
   if (has(from)) { const a = from + 180; angle.current = angle.current === null ? a : angle.current + ((((a - angle.current) % 360) + 540) % 360) - 180; }
   return (
     <svg width="116" height="116" viewBox="0 0 148 148" role="img" aria-label={name ? `Viento del ${name}` : 'Viento sin datos'} className="shrink-0">
-      <circle cx="74" cy="74" r="52" fill="#C9DCDF" /><circle cx="74" cy="74" r="52" fill="none" stroke="#33545E" strokeWidth="7" strokeDasharray="1.2 7.876" />
-      <g fontSize="13" fontWeight="700" fill="#0E2238" textAnchor="middle"><text x="74" y="13">N</text><text x="140" y="79">E</text><text x="74" y="145">S</text><text x="8" y="79">O</text></g>
+      <circle cx="74" cy="74" r="52" fill="var(--viento-suave)" /><circle cx="74" cy="74" r="52" fill="none" stroke="var(--viento)" strokeWidth="7" strokeDasharray="1.2 7.876" />
+      <g fontSize="13" fontWeight="700" fill="currentColor" textAnchor="middle"><text x="74" y="13">N</text><text x="140" y="79">E</text><text x="74" y="145">S</text><text x="8" y="79">O</text></g>
       {angle.current !== null && (
         <motion.g initial={false} animate={{ rotate: angle.current }} transition={move} style={{ transformBox: 'view-box', transformOrigin: '74px 74px' }}>
           <path className="gust" style={{ animationDuration: `${(60 / (12 + speed)).toFixed(1)}s` }} d="M56 122V28M92 122V28M74 126V24" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
-          <g className="sway"><path d="M74 36L86 60H77V110H71V60H62z" fill="#33545E" /></g>
+          <g className="sway"><path d="M74 36L86 60H77V110H71V60H62z" fill="var(--viento)" /></g>
         </motion.g>
       )}
     </svg>
@@ -38,8 +38,8 @@ function PressureLine({ values, hour }: { values: Num[]; hour: number }) {
   const lo = Math.min(...v), span = Math.max(4, Math.max(...v) - lo), p = v.map((x, i) => [6 + (i / 23) * 288, 46 - ((x - lo) / span) * 38]);
   return (
     <svg viewBox="0 0 300 54" className="mt-3 w-full" aria-hidden="true">
-      <path d={`M${p.join('L')}`} fill="none" stroke="#5B7188" strokeWidth="2.5" strokeLinejoin="round" />
-      <motion.circle r="6" fill="#0E2238" stroke="#fff" strokeWidth="2.5" initial={false} animate={{ cx: p[hour][0], cy: p[hour][1] }} transition={move} />
+      <path d={`M${p.join('L')}`} fill="none" stroke="var(--color-mute)" strokeWidth="2.5" strokeLinejoin="round" />
+      <motion.circle r="6" fill="currentColor" stroke="var(--presion-fondo)" strokeWidth="2.5" initial={false} animate={{ cx: p[hour][0], cy: p[hour][1] }} transition={move} />
     </svg>
   );
 }
@@ -66,7 +66,7 @@ function SunMoon({ view: { rise, set, hour, moon, flip, daily } }: { view: View 
   );
 }
 
-export function Panels({ view }: { view: View }) {
+export function Panels({ view, from: start }: { view: View; from: number }) {
   const { at, airAt, values, daily, hour } = view;
   const wind = at('wind_speed_10m'), from = at('wind_direction_10m'), side = has(from) ? DIRECTIONS[Math.round(from / 45) % 8] : '';
   const gusts = values('wind_gusts_10m'), known = gusts.filter(has), top = known.length ? Math.max(...known) : null;
@@ -74,13 +74,14 @@ export function Panels({ view }: { view: View }) {
   const seen = at('visibility'), uv = at('uv_index'), aqi = airAt('us_aqi'), codes = values('weather_code'), hail = codes.some(isHail), bolt = hail || codes.includes(95);
   return (
     <div className="enter xl:columns-[300px] xl:gap-3.5">
-      <Panel title="Temperatura y humedad" tint="#FFF0E3">
+      <GoOut view={view} from={start} />
+      <Panel title="Temperatura y humedad" tint="var(--temp-fondo)">
         <ScaleRow name="Temperatura" value={at('temperature_2m')} unit="°" percent={heat} gradient={HEAT} />
         <ScaleRow name="Sensación térmica" value={at('apparent_temperature')} unit="°" percent={heat} gradient={HEAT} />
         <ScaleRow name="Humedad relativa" value={at('relative_humidity_2m')} unit=" %" percent={(v) => v} gradient={WET} />
         <ScaleRow name="Punto de rocío" value={at('dew_point_2m')} unit="°" percent={heat} gradient={HEAT} />
       </Panel>
-      <Panel title="Viento" tint="#E6F0F1">
+      <Panel title="Viento" tint="var(--viento-fondo)">
         <div className="mt-3 flex flex-wrap items-center gap-4">
           <Compass from={from} speed={wind ?? 0} name={side} />
           <div className="flex-[1_1_165px] space-y-1.5">
@@ -91,7 +92,7 @@ export function Panels({ view }: { view: View }) {
           </div>
         </div>
       </Panel>
-      <Panel title="Lluvia y tormentas" tint="#E5EFFB">
+      <Panel title="Lluvia y tormentas" tint="var(--lluvia-fondo)">
         <div className="mt-3 grid grid-cols-3 gap-x-3 gap-y-4">
           <Stat label="Probabilidad" value={num(at('precipitation_probability'))} unit="%" />
           <Stat label="Máx. del día" value={num(daily('precipitation_probability_max') as Num)} unit="%" />
@@ -99,11 +100,11 @@ export function Panels({ view }: { view: View }) {
           <Stat label="Granizo" value={hail ? 'Posible' : 'No'} /><Stat label="Rayos" value={bolt ? 'Posibles' : 'No'} /><Stat label="Nieve" value={num(at('snowfall'), 1)} unit="cm" />
         </div>
         <div className="mt-3.5 grid h-13 grid-cols-24 grid-rows-[100%] items-end gap-0.5" aria-hidden="true">
-          {values('precipitation_probability').map((v, i) => <i key={i} className={`min-h-[3px] rounded-xs transition-all duration-500 ${i === hour ? 'bg-azul' : 'bg-[#a9cbee]'}`} style={{ height: `${v ?? 0}%` }} />)}
+          {values('precipitation_probability').map((v, i) => <i key={i} className={`min-h-[3px] rounded-xs transition-all duration-500 ${i === hour ? 'bg-azul' : 'bg-(--lluvia-suave)'}`} style={{ height: `${v ?? 0}%` }} />)}
         </div>
         <p className="note mt-1.5">Probabilidad hora por hora</p>
       </Panel>
-      <Panel title="Presión y visibilidad" tint="#EDF1F5">
+      <Panel title="Presión y visibilidad" tint="var(--presion-fondo)">
         <div className="mt-3 grid grid-cols-3 gap-3">
           <Stat label="Presión" value={has(p) ? Math.round(p) : 's/d'} unit="hPa" note={trend > 1 ? 'En ascenso' : trend < -1 ? 'En descenso' : 'Estable'} />
           <Stat label="Visibilidad" value={has(seen) ? num(seen / 1000, seen < 10000 ? 1 : 0) : 's/d'} unit="km" note={has(seen) ? pick(seen, [[1000, 'Muy baja'], [4000, 'Reducida'], [10000, 'Buena']], 'Excelente') : ''} />
@@ -111,11 +112,11 @@ export function Panels({ view }: { view: View }) {
         </div>
         <PressureLine values={pressure} hour={hour} /><p className="note">Presión durante el día</p>
       </Panel>
-      <Panel title="Índice UV" tint="#F1E9FB" aside={<span className="text-[#6b2fa8]">{num(uv)}{has(uv) && `, ${pick(uv, [[2.5, 'bajo'], [5.5, 'moderado'], [7.5, 'alto'], [10.5, 'muy alto']], 'extremo')}`}</span>}>
-        <div className="mt-3.5 mb-2.5 grid grid-cols-11 gap-[3px]" aria-hidden="true">{UV.map((c, i) => <i key={c} className="h-5 rounded transition-colors duration-300" style={{ background: has(uv) && i < Math.round(uv) ? c : '#fff' }} />)}</div>
+      <Panel title="Índice UV" tint="var(--uv-fondo)" aside={<span className="text-(--uv)">{num(uv)}{has(uv) && `, ${uvLevel(uv)}`}</span>}>
+        <div className="mt-3.5 mb-2.5 grid grid-cols-11 gap-[3px]" aria-hidden="true">{UV.map((c, i) => <i key={c} className="h-5 rounded transition-colors duration-300" style={{ background: has(uv) && i < Math.round(uv) ? c : 'var(--color-hueco)' }} />)}</div>
         <p className="note">{!has(uv) ? 'Sin datos para esta hora.' : uv < 2.5 ? 'No hace falta protección especial.' : uv < 7.5 ? 'Usá protector, gorra y anteojos.' : 'Evitá el sol directo. Usá protector, gorra y anteojos.'}</p>
       </Panel>
-      <Panel title="Calidad del aire" tint="#E7F4EC" aside={view.hasAir ? `${num(aqi)}, ${pick(aqi!, [[51, 'buena'], [101, 'moderada'], [151, 'mala para grupos sensibles'], [201, 'mala'], [301, 'muy mala']], 'peligrosa')}` : undefined}>
+      <Panel title="Calidad del aire" tint="var(--aire-fondo)" aside={view.hasAir ? `${num(aqi)}, ${pick(aqi!, [[51, 'buena'], [101, 'moderada'], [151, 'mala para grupos sensibles'], [201, 'mala'], [301, 'muy mala']], 'peligrosa')}` : undefined}>
         {view.hasAir ? <>
           <div className="pt-1.5 pb-4"><Scale gradient={AQI} percent={aqi! / 3} /></div>
           <div className="grid grid-cols-3 gap-x-3 gap-y-4">

@@ -11,13 +11,14 @@ import { APP_NAME, DEMO } from './config';
 import { useInstall, useNow, useStored } from './lib/hooks';
 import { sampleWeather } from './lib/sample';
 import { makeView } from './lib/view';
-import { clock, dateText, fetchWeather, localNow, warning, type City } from './lib/weather';
+import { clock, dateText, fetchWeather, localNow, sameCity, warning, type City } from './lib/weather';
 
 const MENDOZA: City = { name: 'Mendoza', lat: -32.8908, lon: -68.8272 };
 const TABS = [['hoy', 'Hoy'], ['datos', 'Datos'], ['dias', '10 días']] as const;
 
 export function App() {
   const [city, setCity] = useStored('cielum.city', MENDOZA);
+  const [saved, setSaved] = useStored<City[]>('cielum.saved', []);
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('hoy');
   const [chosen, setChosen] = useState<{ date: string; hour: number } | null>(null); // null = ahora
   const [dialog, setDialog] = useState<'' | 'search' | 'install'>('');
@@ -28,7 +29,7 @@ export function App() {
   const sample = useMemo(() => (failed && !q.data ? sampleWeather() : null), [failed, q.data]);
   const weather = q.data ?? sample;
 
-  if (!weather) return <main className="grid min-h-dvh place-items-center bg-[#97d0f4] p-6 text-center"><div role="status"><h1 className="num text-4xl">{APP_NAME}</h1><p className="mt-1">Cargando el pronóstico…</p></div></main>;
+  if (!weather) return <main className="grid min-h-dvh place-items-center bg-[#97d0f4] p-6 text-center text-[#0e2238]"><div role="status"><h1 className="num text-4xl">{APP_NAME}</h1><p className="mt-1">Cargando el pronóstico…</p></div></main>;
 
   const f = weather.forecast, local = localNow(f, now), dates = f.daily.time;
   const pick = chosen && dates.includes(chosen.date) ? chosen : { date: local.slice(0, 10), hour: Number(local.slice(11, 13)) };
@@ -45,7 +46,7 @@ export function App() {
       <section className={`px-5 pt-[calc(20px+env(safe-area-inset-top))] pb-4 md:px-[clamp(20px,3vw,40px)] md:pt-7 ${show('datos')}`}>
         <h2 className="num text-[28px]">Todos los datos</h2>
         <p className="mt-1 mb-5 text-mute">{city.name}, {dateText(view.date, { weekday: 'long', day: 'numeric' }).toLowerCase()} a las {clock(pick.hour)}</p>
-        <Panels view={view} />
+        <Panels view={view} from={view.date === local.slice(0, 10) ? Number(local.slice(11, 13)) : 0} />
       </section>
       <section className={`px-5 pt-[calc(20px+env(safe-area-inset-top))] pb-7 md:px-[clamp(20px,3vw,40px)] md:pt-3 xl:pt-7 ${show('dias')}`}>
         <h2 className="num text-[28px]">Próximos 10 días</h2>
@@ -53,7 +54,7 @@ export function App() {
         <Days forecast={f} selected={day} onSelect={(i) => setChosen({ date: dates[i], hour: pick.hour })} />
         <p className="note mt-5">Datos: <a className="text-azul underline" href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Los avisos salen del pronóstico y no reemplazan las alertas oficiales.</p>
       </section>
-      <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-3 border-t border-[#c9d5e0] bg-white px-3 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom))] md:hidden">
+      <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-3 border-t border-line bg-fondo px-3 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom))] md:hidden">
         {TABS.map(([id, name]) => (
           <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); scrollTo(0, 0); }} className="small relative h-[50px] font-semibold text-mute transition-colors aria-[current]:font-bold aria-[current]:text-azul">
             {tab === id && <motion.i layoutId="tab" className="absolute inset-0 rounded-[14px] bg-celeste" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
@@ -61,7 +62,7 @@ export function App() {
           </button>
         ))}
       </nav>
-      {dialog === 'search' && <SearchDialog onClose={() => setDialog('')} onPick={(c) => { setCity(c); setChosen(null); setDialog(''); }} />}
+      {dialog === 'search' && <SearchDialog saved={saved} current={city} onToggle={(c) => setSaved(saved.some((s) => sameCity(s, c)) ? saved.filter((s) => !sameCity(s, c)) : [...saved, c])} onClose={() => setDialog('')} onPick={(c) => { setCity(c); setChosen(null); setDialog(''); }} />}
       {dialog === 'install' && <InstallDialog onClose={() => setDialog('')} />}
     </div>
   );

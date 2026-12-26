@@ -6,7 +6,7 @@ function DayIcon({ code }: { code: Num }) {
   return (
     <svg width="28" height="28" viewBox="0 0 28 28" role="img" aria-label={describe(code)}>
       {c <= 1 ? <circle cx="14" cy="14" r="9" fill="#F2A900" /> : <>{part && <circle cx="19" cy="9" r="7" fill="#F2A900" />}<path d="M7 21a5 5 0 0 1 .6-10 7 7 0 0 1 13.2-1A5.600 5.600 0 0 1 21 21z" fill="#8FA5B8" /></>}
-      {c >= 95 ? <path d="M15 17l-4 6h4l-2 5 6-7h-4l2-4z" fill="#C2410C" /> : c >= 51 && <path d="M9 23l-1.500 4M14 23l-1.500 4M19 23l-1.500 4" stroke="#1257A6" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={isSnow(code) ? '.1 3.5' : undefined} />}
+      {c >= 95 ? <path d="M15 17l-4 6h4l-2 5 6-7h-4l2-4z" fill="#C2410C" /> : c >= 51 && <path d="M9 23l-1.500 4M14 23l-1.500 4M19 23l-1.500 4" stroke="var(--color-azul)" strokeWidth="2.5" strokeLinecap="round" strokeDasharray={isSnow(code) ? '.1 3.5' : undefined} />}
     </svg>
   );
 }
@@ -26,7 +26,7 @@ export function Days({ forecast: f, selected, onSelect }: { forecast: Forecast; 
               <DayIcon code={d.weather_code[i]} />
               <span className="text-right font-semibold text-azul">{rain ? `${num(rain)} %` : ''}</span>
               <span className="text-right text-mute">{num(d.temperature_2m_min[i])}°</span>
-              <span className="relative h-2 rounded-full bg-[#dce5ed]"><i className="grow absolute inset-y-0 rounded-full" style={{ left: `${((min - lo) / span) * 100}%`, width: `${Math.max(4, ((max - min) / span) * 100)}%`, background: max >= 33 ? '#C2410C' : max >= 25 ? '#E07B39' : max >= 15 ? '#E9AE7E' : '#6FA3D4', animationDelay: `${i * 45}ms` }} /></span>
+              <span className="relative h-2 rounded-full bg-hueco"><i className="grow absolute inset-y-0 rounded-full" style={{ left: `${((min - lo) / span) * 100}%`, width: `${Math.max(4, ((max - min) / span) * 100)}%`, background: max >= 33 ? '#C2410C' : max >= 25 ? '#E07B39' : max >= 15 ? '#E9AE7E' : '#6FA3D4', animationDelay: `${i * 45}ms` }} /></span>
               <b className="text-right">{num(d.temperature_2m_max[i])}°</b>
             </span>
             <AnimatePresence initial={false}>
