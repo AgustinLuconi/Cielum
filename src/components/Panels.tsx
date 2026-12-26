@@ -3,8 +3,10 @@ import { useRef } from 'react';
 import { moonLight, moonName } from '../lib/moon';
 import type { View } from '../lib/view';
 import { describe, has, isHail, num, pick, uvLevel, type Num } from '../lib/weather';
+import type { Zonda } from '../lib/zonda';
 import { GoOut } from './GoOut';
 import { Panel, Scale, ScaleRow, Stat } from './ui';
+import { ZondaPanel } from './ZondaPanel';
 
 const HEAT = 'linear-gradient(90deg,#4C8FD6,#8FC7E8 30%,#F4D27A 58%,#EE8A3C 78%,#C2410C)';
 const WET = 'linear-gradient(90deg,#CFE0F0,#1257A6)';
@@ -66,7 +68,7 @@ function SunMoon({ view: { rise, set, hour, moon, flip, daily } }: { view: View 
   );
 }
 
-export function Panels({ view, from: start }: { view: View; from: number }) {
+export function Panels({ view, from: start, zonda, now }: { view: View; from: number; zonda: Zonda | null; now: string }) {
   const { at, airAt, values, daily, hour } = view;
   const wind = at('wind_speed_10m'), from = at('wind_direction_10m'), side = has(from) ? DIRECTIONS[Math.round(from / 45) % 8] : '';
   const gusts = values('wind_gusts_10m'), known = gusts.filter(has), top = known.length ? Math.max(...known) : null;
@@ -74,6 +76,7 @@ export function Panels({ view, from: start }: { view: View; from: number }) {
   const seen = at('visibility'), uv = at('uv_index'), aqi = airAt('us_aqi'), codes = values('weather_code'), hail = codes.some(isHail), bolt = hail || codes.includes(95);
   return (
     <div className="enter xl:columns-[300px] xl:gap-3.5">
+      {zonda && <ZondaPanel zonda={zonda} now={now} />}
       <GoOut view={view} from={start} />
       <Panel title="Temperatura y humedad" tint="var(--temp-fondo)">
         <ScaleRow name="Temperatura" value={at('temperature_2m')} unit="°" percent={heat} gradient={HEAT} />

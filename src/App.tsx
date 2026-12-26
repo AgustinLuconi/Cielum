@@ -13,6 +13,7 @@ import { useInstall, useNow, useStored } from './lib/hooks';
 import { sampleWeather } from './lib/sample';
 import { makeView } from './lib/view';
 import { clock, dateText, fetchWeather, localNow, sameCity, warning, type City } from './lib/weather';
+import { findZonda, zondaWhen } from './lib/zonda';
 
 const MENDOZA: City = { name: 'Mendoza', lat: -32.8908, lon: -68.8272 };
 const TABS = [['hoy', 'Hoy'], ['datos', 'Datos'], ['dias', '10 días'], ['mapa', 'Lluvia']] as const;
@@ -36,6 +37,9 @@ export function App() {
   const f = weather.forecast, local = localNow(f, now), dates = f.daily.time;
   const pick = chosen && dates.includes(chosen.date) ? chosen : { date: local.slice(0, 10), hour: Number(local.slice(11, 13)) };
   const day = Math.max(0, dates.indexOf(pick.date)), view = makeView(weather, city, day, pick.hour);
+  const zonda = findZonda(f, city, local);
+  const zondaText = zonda ? `Posible Zonda ${zondaWhen(zonda, local)}` : '', next = warning(f, local); // next: próximas 24 horas
+  const alerts = (zonda?.start.startsWith(local.slice(0, 10)) ? [zondaText, next] : [next, zondaText]).filter(Boolean);
   const status = DEMO ? 'Vista previa con datos de ejemplo' : sample ? 'No se pudo conectar. Estos son datos de ejemplo.' : failed ? `Sin conexión. Último dato: ${new Date(q.dataUpdatedAt).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '';
   const show = (t: string) => (tab === t ? '' : 'max-md:hidden');
 
@@ -43,12 +47,12 @@ export function App() {
     <div className="min-h-dvh max-md:pb-[calc(63px+env(safe-area-inset-bottom))] md:grid md:grid-cols-[minmax(330px,5fr)_minmax(0,6fr)] md:grid-rows-[auto_auto_1fr] md:items-start xl:grid-cols-[minmax(380px,30fr)_minmax(0,42fr)_minmax(360px,28fr)] xl:grid-rows-[auto_1fr]">
       <main className={`flex min-h-[calc(100dvh-63px-env(safe-area-inset-bottom))] flex-col border-line md:sticky md:top-[min(0px,calc(100vh-760px))] md:row-span-3 md:h-[max(100vh,760px)] md:min-h-0 md:border-r xl:row-span-2 ${show('hoy')}`}>
         <Hero view={view} city={city.name} status={status} onRetry={failed && !DEMO ? () => void q.refetch() : undefined} onSearch={DEMO ? undefined : () => setDialog('search')} onInstall={DEMO ? undefined : install} />
-        <Clock view={view} alert={warning(f, local)} onHour={(hour) => setChosen({ date: pick.date, hour })} />
+        <Clock view={view} alerts={alerts} onHour={(hour) => setChosen({ date: pick.date, hour })} />
       </main>
       <section className={`px-5 pt-[calc(20px+env(safe-area-inset-top))] pb-4 md:px-[clamp(20px,3vw,40px)] md:pt-7 xl:row-span-2 ${show('datos')}`}>
         <h2 className="num text-[28px]">Todos los datos</h2>
         <p className="mt-1 mb-5 text-mute">{city.name}, {dateText(view.date, { weekday: 'long', day: 'numeric' }).toLowerCase()} a las {clock(pick.hour)}</p>
-        <Panels view={view} from={view.date === local.slice(0, 10) ? Number(local.slice(11, 13)) : 0} />
+        <Panels view={view} from={view.date === local.slice(0, 10) ? Number(local.slice(11, 13)) : 0} zonda={zonda} now={local} />
       </section>
       <section className={`px-5 pt-[calc(20px+env(safe-area-inset-top))] pb-7 md:px-[clamp(20px,3vw,40px)] md:pt-3 xl:pt-7 ${show('dias')}`}>
         <h2 className="num text-[28px]">Próximos 10 días</h2>

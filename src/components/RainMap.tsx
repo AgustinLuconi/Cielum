@@ -46,7 +46,8 @@ function Player({ rain, offset, onHour }: { rain: Rain; offset: number; onHour: 
     if (!playing) return;
     let id = 0, before = performance.now(), wait = 0;
     const step = (now: number) => {
-      const dt = Math.min(0.1, (now - before) / 1000); before = now; wait += dt;
+      const dt = Math.max(0, Math.min(0.1, (now - before) / 1000)); // el primer cuadro puede traer una hora anterior a la del toque
+      before = now; wait += dt;
       // Con movimiento reducido avanza de a una hora, sin transición
       if (still ? wait > 0.9 : true) { const by = still ? 1 : dt * 2.4; wait = 0; setHour((h) => (h >= last ? 0 : Math.min(last, h + by))); }
       id = requestAnimationFrame(step);

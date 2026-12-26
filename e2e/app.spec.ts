@@ -74,6 +74,17 @@ test('guarda y quita ciudades', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Guardar Mendoza' })).toBeVisible();
 });
 
+test('avisa el Zonda en Cuyo y no en otras regiones', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(page.getByText(/^Posible Zonda el \w+ de 13 a 20\sh$/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Posible viento Zonda' })).toBeVisible();
+  await page.evaluate(() => localStorage.setItem('cielum.city', JSON.stringify({ name: 'Buenos Aires', lat: -34.6, lon: -58.4 })));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Buenos Aires', exact: true })).toBeVisible();
+  await expect(page.getByText(/Zonda/)).toHaveCount(0);
+});
+
 test('muestra cómo avanza la lluvia', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');

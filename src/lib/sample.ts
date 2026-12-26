@@ -16,12 +16,14 @@ export function sampleWeather(): Weather {
   shift.forEach((s, d) => {
     const date = new Date(base + d * 864e5).toISOString().slice(0, 10), m = storm[d];
     daily.time.push(date); daily.sunrise.push(`${date}T06:28`); daily.sunset.push(`${date}T20:35`);
-    const day = { weather_code: m > 0.8 ? 96 : m > 0.5 ? 80 : m > 0.3 ? 2 : 0, temperature_2m_max: 34 + s, temperature_2m_min: 19 + s, uv_index_max: 11, precipitation_sum: m > 0.8 ? 9 : m > 0.5 ? 2 : 0, precipitation_probability_max: Math.round(70 * m), wind_speed_10m_max: 34 };
+    const day = { weather_code: m > 0.8 ? 96 : m > 0.5 ? 80 : m > 0.3 ? 2 : 0, temperature_2m_max: 34 + s + (d === 2 ? 8 : 0), temperature_2m_min: 19 + s, uv_index_max: 11, precipitation_sum: m > 0.8 ? 9 : m > 0.5 ? 2 : 0, precipitation_probability_max: Math.round(70 * m), wind_speed_10m_max: d === 2 ? 42 : 34 };
     DAILY.forEach((k) => daily[k].push(day[k]));
     for (let h = 0; h < 24; h++) {
       const r = Math.round(RAIN[h] * m), c = Math.round(CLOUD[h] * Math.max(0.15, m)), t = T[h] + s;
       const row: Record<(typeof HOURLY)[number], number> = { temperature_2m: t, relative_humidity_2m: HUM[h], dew_point_2m: Math.round(t - (100 - HUM[h]) / 4), apparent_temperature: t + (t > 30 ? 1 : 0), precipitation_probability: r, precipitation: r > 50 ? 4 : r > 35 ? 1 : 0, snowfall: 0, weather_code: r > 50 ? 96 : r > 35 ? 80 : c > 70 ? 3 : c > 35 ? 2 : c > 15 ? 1 : 0, pressure_msl: 1012 - Math.sin(h / 4) * 2 - h / 5, cloud_cover: c, visibility: r > 35 ? 8000 : 20000, wind_speed_10m: WIND[h], wind_direction_10m: h < 18 ? 135 : 200, wind_gusts_10m: Math.round(WIND[h] * 1.7), uv_index: UV[h] };
       const a = { us_aqi: 42, pm2_5: 8, pm10: 24, ozone: 61, nitrogen_dioxide: 12, sulphur_dioxide: 3, carbon_monoxide: 180 };
+      // Un episodio de Zonda en el tercer día, para poder verlo en la vista previa
+      if (d === 2 && h >= 13 && h <= 19) Object.assign(row, { temperature_2m: t + 8, apparent_temperature: t + 7, relative_humidity_2m: 9, dew_point_2m: 0, wind_speed_10m: 42, wind_gusts_10m: h === 16 ? 78 : 66, wind_direction_10m: 295, visibility: 6000 });
       const time = `${date}T${clock(h)}`;
       hourly.time.push(time); air.time.push(time);
       HOURLY.forEach((k) => hourly[k].push(row[k])); AIR.forEach((k) => air[k].push(a[k]));

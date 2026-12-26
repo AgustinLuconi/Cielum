@@ -46,7 +46,7 @@ function Curve({ values, hour, label, text, onHour }: { values: number[]; hour: 
   );
 }
 
-export function Clock({ view, alert, onHour }: { view: View; alert: string; onHour: (h: number) => void }) {
+export function Clock({ view, alerts, onHour }: { view: View; alerts: string[]; onHour: (h: number) => void }) {
   const [id, setId] = useState<HourKey>('temperature_2m');
   const layer = LAYERS.find((l) => l.id === id)!, raw = view.values(id), real = raw.filter(has), { at, hour } = view;
   const lo = layer.lo ?? Math.min(...real) - 4, hi = Math.max(layer.hi ?? -99, ...real);
@@ -66,7 +66,11 @@ export function Clock({ view, alert, onHour }: { view: View; alert: string; onHo
         <Stat label="Lluvia" value={num(at('precipitation_probability'))} unit="%" />
         <Stat label="Índice UV" value={num(at('uv_index'))} />
       </div>
-      {alert && <div className="flex items-center gap-3 rounded-lg bg-aviso px-3.5 py-3 font-semibold text-aviso-texto"><Icon name="alert" size={22} />{alert}</div>}
+      {alerts.length > 0 && (
+        <div className="flex items-center gap-3 rounded-lg bg-aviso px-3.5 py-2.5 font-semibold text-aviso-texto">
+          <Icon name="alert" size={22} /><ul className="space-y-0.5">{alerts.map((text) => <li key={text}>{text}</li>)}</ul>
+        </div>
+      )}
     </div>
   );
 }

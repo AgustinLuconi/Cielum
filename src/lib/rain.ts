@@ -56,7 +56,8 @@ const WEIGHTS = Array.from({ length: SIZE }, (_, p) => {
 });
 
 /** Pinta la lluvia de una hora (admite decimales, para animar entre horas) */
-export function paintRain(ctx: CanvasRenderingContext2D, { frames }: Rain, hour: number) {
+export function paintRain(ctx: CanvasRenderingContext2D, { frames }: Rain, at: number) {
+  const hour = Math.max(0, Math.min(frames.length - 1, at));
   const a = frames[Math.floor(hour)], b = frames[Math.min(frames.length - 1, Math.floor(hour) + 1)], t = hour % 1;
   const mix = a.map((v, i) => v + (b[i] - v) * t), img = ctx.createImageData(SIZE, SIZE);
   const edge = (p: number) => Math.min(1, Math.min(p, SIZE - 1 - p) / (SIZE * 0.08));
