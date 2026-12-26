@@ -30,6 +30,8 @@ Necesita Node.js 22.12 o más nuevo.
 
 ## Publicarla
 
+Mientras el repositorio sea privado, GitHub solo compila y prueba. Al hacerlo público:
+
 1. Subí el proyecto a la rama `main` de un repositorio de GitHub.
 2. En Settings > Pages > Source, elegí **GitHub Actions**.
 

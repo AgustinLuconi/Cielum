@@ -6,10 +6,10 @@ import { has, num, type HourKey } from '../lib/weather';
 import { Icon, Stat } from './ui';
 
 const LAYERS: { id: HourKey; name: string; color: string; unit: string; lo?: number; hi?: number }[] = [
-  { id: 'temperature_2m', name: 'Temp.', color: '#C2410C', unit: '°' },
-  { id: 'precipitation_probability', name: 'Lluvia', color: '#1257A6', unit: ' %', lo: 0, hi: 100 },
-  { id: 'wind_speed_10m', name: 'Viento', color: '#33545E', unit: ' km/h', lo: 0, hi: 30 },
-  { id: 'uv_index', name: 'UV', color: '#6B2FA8', unit: '', lo: 0, hi: 11 },
+  { id: 'temperature_2m', name: 'Temp.', color: 'var(--temp)', unit: '°' },
+  { id: 'precipitation_probability', name: 'Lluvia', color: 'var(--lluvia)', unit: ' %', lo: 0, hi: 100 },
+  { id: 'wind_speed_10m', name: 'Viento', color: 'var(--viento)', unit: ' km/h', lo: 0, hi: 30 },
+  { id: 'uv_index', name: 'UV', color: 'var(--uv)', unit: '', lo: 0, hi: 11 },
 ];
 
 function Curve({ values, hour, label, text, onHour }: { values: number[]; hour: number; label: string; text: string; onHour: (h: number) => void }) {
@@ -36,9 +36,9 @@ function Curve({ values, hour, label, text, onHour }: { values: number[]; hour: 
         <svg aria-hidden="true" className="absolute inset-0 size-full overflow-visible" stroke="var(--strong)">
           <defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--strong)" stopOpacity=".42" /><stop offset="1" stopColor="var(--strong)" stopOpacity=".04" /></linearGradient></defs>
           <path ref={area} fill="url(#fade)" stroke="none" /><path ref={line} fill="none" strokeWidth="3" strokeLinejoin="round" />
-          <path ref={stem} strokeWidth="1.5" strokeDasharray="2 4" /><circle ref={dot} r="8" fill="#fff" strokeWidth="4" />
+          <path ref={stem} strokeWidth="1.5" strokeDasharray="2 4" /><circle ref={dot} r="8" fill="var(--color-fondo)" strokeWidth="4" />
         </svg>
-        <b ref={tag} className="small absolute top-0 left-0 rounded-xl bg-(--strong) px-2.5 py-0.5 whitespace-nowrap text-white">{text}</b>
+        <b ref={tag} className="small absolute top-0 left-0 rounded-xl bg-(--strong) px-2.5 py-0.5 whitespace-nowrap text-fondo">{text}</b>
         <input type="range" min="0" max="23" value={hour} onChange={(e) => onHour(Number(e.target.value))} aria-label="Hora del día" aria-valuetext={`${hour} h, ${label}: ${text}`} className="slider absolute inset-0 m-0 size-full" />
       </div>
       <div className="note mt-1.5 flex justify-between"><span>0 h</span><span>6</span><span>12</span><span>18</span><span>23 h</span></div>
@@ -51,8 +51,8 @@ export function Clock({ view, alert, onHour }: { view: View; alert: string; onHo
   const layer = LAYERS.find((l) => l.id === id)!, raw = view.values(id), real = raw.filter(has), { at, hour } = view;
   const lo = layer.lo ?? Math.min(...real) - 4, hi = Math.max(layer.hi ?? -99, ...real);
   return (
-    <div className="flex flex-col gap-3.5 bg-white px-4 pt-3.5 pb-4" style={{ '--strong': layer.color } as CSSProperties}>
-      <div className="grid grid-cols-4 border-b border-[#c9d5e0]">
+    <div className="flex flex-col gap-3.5 bg-fondo px-4 pt-3.5 pb-4" style={{ '--strong': layer.color } as CSSProperties}>
+      <div className="grid grid-cols-4 border-b border-line">
         {LAYERS.map((l) => (
           <button key={l.id} type="button" aria-pressed={l.id === id} onClick={() => setId(l.id)} className="relative h-11 font-semibold text-mute transition-colors aria-pressed:text-ink">
             {l.name}{l.id === id && <motion.i layoutId="layer" className="absolute inset-x-0 -bottom-px h-[3px] bg-(--strong)" />}
@@ -66,7 +66,7 @@ export function Clock({ view, alert, onHour }: { view: View; alert: string; onHo
         <Stat label="Lluvia" value={num(at('precipitation_probability'))} unit="%" />
         <Stat label="Índice UV" value={num(at('uv_index'))} />
       </div>
-      {alert && <div className="flex items-center gap-3 rounded-lg bg-[#ffe3c7] px-3.5 py-3 font-semibold text-[#5a2600]"><Icon name="alert" size={22} />{alert}</div>}
+      {alert && <div className="flex items-center gap-3 rounded-lg bg-aviso px-3.5 py-3 font-semibold text-aviso-texto"><Icon name="alert" size={22} />{alert}</div>}
     </div>
   );
 }

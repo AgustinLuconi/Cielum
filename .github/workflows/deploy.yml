@@ -21,7 +21,8 @@ jobs:
         if: github.ref == 'refs/heads/main'
         with: { path: dist }
   deploy:
-    if: github.ref == 'refs/heads/main'
+    # GitHub Pages gratuito pide un repositorio público: se publica solo cuando lo sea
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
     needs: build
     runs-on: ubuntu-latest
     permissions:

@@ -1,6 +1,7 @@
 import { describe as group, expect, it } from 'vitest';
 import { curvePath } from './curve';
 import { moonFlip, moonLight, moonName, moonPhase } from './moon';
+import { goOut } from './outdoor';
 import { sampleWeather } from './sample';
 import { makeView } from './view';
 import { dayValues, describe, localNow, warning } from './weather';
@@ -34,6 +35,27 @@ group('pronóstico', () => {
   });
   it('sigue andando sin datos de aire', () => {
     expect(makeView({ ...sampleWeather(), air: null }, city, 0, 13).hasAir).toBe(false);
+  });
+});
+
+group('cuándo salir', () => {
+  const view = (day: number) => makeView(sampleWeather(), city, day, 12);
+  it('evita la tormenta y las horas que ya pasaron', () => {
+    const g = goOut(view(0), 0);
+    expect(g.best!.from).toBeGreaterThanOrEqual(7);
+    expect(g.best!.to).toBeLessThanOrEqual(12);
+    expect(goOut(view(3), 9).best!.from).toBeGreaterThanOrEqual(9);
+    expect(g.take).toContain('Paraguas');
+  });
+  it('explica por qué no hay un rato ideal', () => {
+    const g = goOut(view(0), 13);
+    expect(g.best).toBeNull();
+    expect(g.why).toEqual(['tormenta', 'calor', 'viento']);
+  });
+  it('no recomienda nada si el día es malo o ya terminó', () => {
+    const v = view(0);
+    expect(goOut({ ...v, values: (k) => (k === 'weather_code' ? Array(24).fill(95) : v.values(k)) }, 0).best).toBeNull();
+    expect(goOut(v, 23).best).toBeNull();
   });
 });
 

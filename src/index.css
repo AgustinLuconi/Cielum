@@ -13,11 +13,36 @@
   --color-celeste: #e4f0fb;
   --color-calor: #c2410c;
   --color-noche: #14233f;
+  --color-fondo: #ffffff;
+  --color-hueco: #dce5ed;
+  --color-aviso: #ffe3c7;
+  --color-aviso-texto: #5a2600;
+}
+
+/* Un color por tema: lo comparten la curva y su tarjeta */
+:root {
+  color-scheme: light dark;
+  --temp: #c2410c; --temp-fondo: #fff0e3;
+  --lluvia: #1257a6; --lluvia-fondo: #e5effb; --lluvia-suave: #a9cbee;
+  --viento: #33545e; --viento-fondo: #e6f0f1; --viento-suave: #c9dcdf;
+  --uv: #6b2fa8; --uv-fondo: #f1e9fb;
+  --aire-fondo: #e7f4ec; --presion-fondo: #edf1f5; --salir-fondo: #fdf3cf; --salir: #2f7d4f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-ink: #eaf1f8; --color-mute: #a3b4c7; --color-line: #2a3b52; --color-azul: #86bcf7; --color-celeste: #1b3150;
+    --color-fondo: #0c1524; --color-hueco: #2c3d55; --color-aviso: #4a2c10; --color-aviso-texto: #ffd9b0;
+    --temp: #ff9a5c; --temp-fondo: #2b1e19;
+    --lluvia: #86bcf7; --lluvia-fondo: #13243d; --lluvia-suave: #35567f;
+    --viento: #a3cbd4; --viento-fondo: #14272c; --viento-suave: #274149;
+    --uv: #cba4f2; --uv-fondo: #231a35;
+    --aire-fondo: #13291f; --presion-fondo: #182333; --salir-fondo: #2a2614; --salir: #6fc793;
+  }
 }
 
 @layer base {
   html { -webkit-text-size-adjust: 100%; }
-  body { @apply bg-white font-sans text-[15px] leading-[1.4] text-ink tabular-nums; }
+  body { @apply bg-fondo font-sans text-[15px] leading-[1.4] text-ink tabular-nums; }
   button { cursor: pointer; }
   :focus-visible { outline: 3px solid var(--color-azul); outline-offset: 2px; }
   sub { line-height: 0; }
