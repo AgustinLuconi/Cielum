@@ -95,11 +95,11 @@ test('guarda lugares con nombre y los abre con un toque', async ({ page, context
     await page.goto('/'); await page.evaluate(() => localStorage.clear()); await page.reload();
     const open = () => page.getByRole('button', { name: 'Lugares', exact: true }).click(), title = page.locator('h1'), chips = page.getByRole('group', { name: 'Lugares guardados' });
     await open();
-    await page.getByRole('button', { name: 'Guardar Mendoza' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Guardar Mendoza' }).click();
     await page.getByRole('button', { name: 'Usar mi ubicación' }).click();
     await expect(title).toHaveText('Mi ubicación');
     await open();
-    await page.getByRole('button', { name: 'Guardar tu ubicación' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Guardar tu ubicación' }).click();
     await page.getByRole('button', { name: 'Casa' }).click();
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Quitar Casa de guardados' })).toBeVisible();
@@ -388,7 +388,7 @@ test('modo oscuro', async ({ page }) => {
   await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOTS}/oscuro-datos.png` });
   await page.getByRole('navigation').getByRole('button', { name: 'Hoy' }).click();
   await page.getByRole('button', { name: 'Lugares' }).click();
-  await page.getByRole('button', { name: 'Guardar Mendoza' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Guardar Mendoza' }).click();
   await page.waitForTimeout(800); await page.screenshot({ path: `${process.env.SHOTS}/oscuro-ciudades.png` });
 });
 
@@ -405,4 +405,24 @@ test('se puede instalar', async ({ page }) => {
   const cdp = await page.context().newCDPSession(page);
   const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
   expect(installabilityErrors.filter((e) => e.errorId !== 'in-incognito')).toEqual([]);
+});
+
+test('si faltan los otros modelos lo dice, y sigue mostrando el pronóstico', async ({ page, context }) => {
+  await context.route(/api\.open-meteo\.com.*models=/, (r) => r.fulfill({ status: 400, json: { error: true }, headers: { 'access-control-allow-origin': '*' } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.getByTestId('temp')).toHaveText(/\d+°/);
+  await page.getByRole('navigation').getByRole('button', { name: 'Datos' }).click();
+  await expect(page.getByText('Ahora no podemos comparar los modelos', { exact: false })).toBeVisible();
+});
+
+test('la app abierta pasa sola a la versión nueva', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await page.reload();
+  await page.evaluate(() => { (window as unknown as { old: boolean }).old = true; });
+  await page.evaluate(() => { navigator.serviceWorker.dispatchEvent(new Event('controllerchange')); }).catch(() => { /* recarga */ });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { old?: boolean }).old ?? false).catch(() => true)).toBe(false);
+  await expect(page.getByTestId('temp')).toHaveText(/\d+°/);
 });
