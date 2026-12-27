@@ -75,7 +75,7 @@ export function App() {
       {!DEMO && (
         <section className={`flex flex-col px-5 pt-[calc(20px+env(safe-area-inset-top))] pb-5 max-md:min-h-[calc(100dvh-63px-env(safe-area-inset-bottom))] md:px-[clamp(20px,3vw,40px)] md:pt-3 md:pb-8 ${show('mapa')}`}>
           <h2 className="num mb-1 text-[28px]">Mapa del tiempo</h2>
-          <MapSection city={city} offset={f.utc_offset_seconds} />
+          <MapSection city={city} onUse={(c) => { setCity(c); setChosen(null); }} />
         </section>
       )}
       <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-10 grid auto-cols-fr grid-flow-col border-t border-line bg-fondo px-3 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom))] md:hidden">

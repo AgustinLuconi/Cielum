@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useUnits } from '../lib/units';
+import { locate, placeText } from '../lib/location';
 import { isApple, type Push } from '../lib/push';
 import { fetchCurrent, has, sameCity, searchCities, type City } from '../lib/weather';
 import { Icon, IconButton } from './ui';
@@ -36,26 +37,31 @@ function Saved({ cities, current, onPick, onToggle, onCompare }: { onCompare: ()
   );
 }
 
-export function SearchDialog({ saved, current, onClose, onPick, onToggle, onCompare }: { onCompare: () => void; saved: City[]; current: City; onClose: () => void; onPick: (c: City) => void; onToggle: (c: City) => void }) {
-  const [text, setText] = useState(''), [q, setQ] = useState(''), [place, setPlace] = useState<'' | 'busy' | 'fail'>('');
+/** Campo de búsqueda, resultados y ubicación del dispositivo. Lo usan la app y el mapa. */
+export function PlaceSearch({ label, autoFocus, onPick }: { label: string; autoFocus?: boolean; onPick: (c: City, accuracy?: number) => void }) {
+  const [text, setText] = useState(''), [q, setQ] = useState(''), [place, setPlace] = useState('');
   useEffect(() => { const t = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(t); }, [text]);
   const found = useQuery({ queryKey: ['cities', q], queryFn: ({ signal }) => searchCities(q, signal), enabled: q.length > 1, networkMode: 'always', retry: 0 });
-  const locate = () => {
-    if (!navigator.geolocation) return setPlace('fail');
-    setPlace('busy');
-    navigator.geolocation.getCurrentPosition((p) => onPick({ name: 'Mi ubicación', lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) }), () => setPlace('fail'), { timeout: 12_000, maximumAge: 600_000 });
-  };
-  const message = place === 'busy' ? 'Buscando tu ubicación…' : place === 'fail' ? 'No pudimos obtener tu ubicación. Revisá el permiso o buscá la ciudad.' : found.isError ? 'No se pudo buscar. Revisá tu conexión.' : found.data?.length === 0 ? 'No encontramos esa ciudad. Probá con otro nombre.' : '';
+  const here = () => { setPlace('Buscando tu ubicación…'); locate().then((l) => onPick(l.city, l.accuracy), (e: Error) => setPlace(e.message)); };
+  const message = place || (found.isError ? 'No se pudo buscar. Revisá tu conexión.' : found.data?.length === 0 ? 'No encontramos ese lugar. Probá con otro nombre.' : '');
   return (
-    <Dialog title="Ciudades" onClose={onClose}>
-      <Saved cities={saved} current={current} onPick={onPick} onToggle={onToggle} onCompare={onCompare} />
-      <label htmlFor="q" className="note">Buscar otra ciudad</label>
-      <input id="q" type="search" autoComplete="off" placeholder="Ej.: San Rafael" value={text} onChange={(e) => { setText(e.target.value); setPlace(''); }} className="mt-1 h-12 w-full rounded-lg border-[1.5px] border-[#7a8ca0] px-3.5 text-base" />
-      <button type="button" onClick={locate} className={`${row} font-bold`}>Usar mi ubicación</button>
+    <>
+      <label htmlFor="q" className="note">{label}</label>
+      <input id="q" type="search" autoFocus={autoFocus} autoComplete="off" placeholder="Ej.: San Rafael" value={text} onChange={(e) => { setText(e.target.value); setPlace(''); }} className="mt-1 h-12 w-full rounded-lg border-[1.5px] border-[#7a8ca0] px-3.5 text-base" />
+      <button type="button" onClick={here} className={`${row} flex items-center gap-2.5 font-bold`}><Icon name="locate" size={22} />Usar mi ubicación</button>
       <div aria-live="polite">
         {found.data?.map((c) => <button key={`${c.lat},${c.lon}`} type="button" className={row} onClick={() => onPick({ name: c.name, lat: c.lat, lon: c.lon })}><b>{c.name}</b><span className="note block">{c.region}</span></button>)}
         {message && <p className="mt-3.5 text-mute">{message}</p>}
       </div>
+    </>
+  );
+}
+
+export function SearchDialog({ saved, current, onClose, onPick, onToggle, onCompare }: { onCompare: () => void; saved: City[]; current: City; onClose: () => void; onPick: (c: City) => void; onToggle: (c: City) => void }) {
+  return (
+    <Dialog title="Ciudades" onClose={onClose}>
+      <Saved cities={saved} current={current} onPick={onPick} onToggle={onToggle} onCompare={onCompare} />
+      <PlaceSearch label="Buscar otra ciudad" onPick={(c) => onPick(c)} />
     </Dialog>
   );
 }
@@ -73,7 +79,7 @@ export function InstallDialog({ onClose }: { onClose: () => void }) {
 
 const main = 'mt-4 min-h-12 w-full rounded-lg bg-azul px-4 font-bold text-fondo disabled:opacity-60';
 export function AlertsDialog({ push, city, onClose, onInstall }: { push: Push; city: City; onClose: () => void; onInstall?: () => void }) {
-  const place = (c: City) => (c.name === 'Mi ubicación' ? 'tu ubicación' : c.name);
+  const place = (c: City) => placeText(c.name);
   return (
     <Dialog title="Avisos en este dispositivo" onClose={onClose}>
       <p>Te avisamos si se espera tormenta, granizo, ráfagas fuertes o Zonda, aunque la app esté cerrada.</p>

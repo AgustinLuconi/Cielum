@@ -2,7 +2,7 @@ import { describe as group, expect, it } from 'vitest';
 import { curvePath } from './curve';
 import { moonFlip, moonLight, moonName, moonPhase } from './moon';
 import { goOut } from './outdoor';
-import { atHour, colorAt, RAMPS, rainGrid, rainText, sample, SIDE, type Fields } from './fields';
+import { atHour, colorAt, RAMPS, rainGrid, insideGrid, kilometers, rainText, sample, SIDE } from './fields';
 import { sampleWeather } from './sample';
 import { makeUnits, METRIC } from './units';
 import { makeView } from './view';
@@ -85,12 +85,18 @@ group('mapa de lluvia', () => {
     expect(rainGrid({ name: 'Fiyi', lat: -18, lon: 179 }).points.every((p) => Math.abs(p.lon) <= 180)).toBe(true);
   });
   it('resume cuándo llega la lluvia', () => {
-    const make = (mm: number[], around = 0): Pick<Fields, 'times' | 'rain'> => ({ times: mm.map((_, h) => h * 3600), rain: mm.map((v) => new Float32Array(SIDE * SIDE).fill(around).with((SIDE * SIDE - 1) / 2, v)) });
-    expect(rainText(make([0, 0, 3]), 'Mendoza', 10 * 3600)).toBe('La lluvia llega a Mendoza cerca de las 12\u00a0h');
-    expect(rainText(make([0, 0, 3]), 'Mendoza', 22 * 3600)).toBe('La lluvia llega a Mendoza cerca de las 0\u00a0h de mañana');
-    expect(rainText(make([1, 1, 0]), 'Mi ubicación', 0)).toBe('Lluvia en tu ubicación hasta cerca de las 2\u00a0h');
-    expect(rainText(make([0, 0], 4), 'Mendoza', 0)).toBe('Lluvia en la zona, pero no se espera en Mendoza');
-    expect(rainText(make([0, 0]), 'Mendoza', 0)).toContain('Sin lluvia');
+    const say = (mm: number[], place: string, offset: number, near = false) => rainText(mm, mm.map((_, h) => h * 3600), near, place, offset);
+    expect(say([0, 0, 3], 'Mendoza', 10 * 3600)).toBe('La lluvia llega a Mendoza cerca de las 12\u00a0h');
+    expect(say([0, 0, 3], 'Mendoza', 22 * 3600)).toBe('La lluvia llega a Mendoza cerca de las 0\u00a0h de mañana');
+    expect(say([1, 1, 0], 'Mi ubicación', 0)).toBe('Lluvia en tu ubicación hasta cerca de las 2\u00a0h');
+    expect(say([0, 0], 'Mendoza', 0, true)).toBe('Lluvia en la zona, pero no se espera en Mendoza');
+    expect(say([0, 0], 'Mendoza', 0)).toContain('Sin lluvia');
+  });
+  it('reutiliza la grilla para puntos cercanos y pide otra para los lejanos', () => {
+    const at = (lat: number, lon: number) => insideGrid(city, { name: '', lat, lon });
+    expect([at(-33.0, -68.9), at(-34.6, -68.3), at(-32.9, -65), at(40.4, -3.7)]).toEqual([true, true, false, false]);
+    expect(insideGrid({ name: '', lat: -18, lon: 179.9 }, { name: '', lat: -18, lon: -179.9 })).toBe(true);
+    expect(kilometers(city, { name: 'San Rafael', lat: -34.61, lon: -68.33 })).toBeCloseTo(195, -1);
   });
   it('interpola entre horas y entre puntos, sin salirse', () => {
     const a = new Float32Array(SIDE * SIDE).fill(10), b = new Float32Array(SIDE * SIDE).fill(20);

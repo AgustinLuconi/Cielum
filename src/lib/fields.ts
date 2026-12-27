@@ -1,3 +1,4 @@
+import { placeText } from './location';
 import { json, type City, type Num } from './weather';
 
 /** Grilla de puntos de pronóstico alrededor de la ciudad, que queda justo en el centro */
@@ -38,13 +39,28 @@ export function hourText(times: number[], i: number, offset: number) {
   return `las ${at(i).getUTCHours()}\u00a0h${at(i).getUTCDate() === at(0).getUTCDate() ? '' : ' de mañana'}`;
 }
 /** Resumen en una frase de lo que muestra el mapa */
-export function rainText({ rain: frames, times }: Pick<Fields, 'rain' | 'times'>, city: string, offset: number) {
-  const here = city === 'Mi ubicación' ? 'tu ubicación' : city, hour = (i: number) => hourText(times, i, offset);
-  const wet = frames.map((f) => f[CENTER] >= DRY), start = wet.indexOf(true);
+export function rainText(mm: number[], times: number[], nearby: boolean, place: string, offset: number) {
+  const here = placeText(place), wet = mm.map((v) => v >= DRY), start = wet.indexOf(true), hour = (i: number) => hourText(times, i, offset);
   if (start === 0) { const end = wet.indexOf(false); return end > 0 ? `Lluvia en ${here} hasta cerca de ${hour(end)}` : `Lluvia en ${here} durante las próximas ${HOURS} horas`; }
   if (start > 0) return `La lluvia llega a ${here} cerca de ${hour(start)}`;
-  return frames.some((f) => f.some((v) => v >= DRY)) ? `Lluvia en la zona, pero no se espera en ${here}` : `Sin lluvia en la zona en las próximas ${HOURS} horas`;
+  return nearby ? `Lluvia en la zona, pero no se espera en ${here}` : `Sin lluvia en la zona en las próximas ${HOURS} horas`;
 }
+export const rainNearby = (f: Pick<Fields, 'rain'>) => f.rain.some((g) => g.some((v) => v >= DRY));
+
+const POINT = ['precipitation', 'precipitation_probability', 'temperature_2m', 'apparent_temperature', 'relative_humidity_2m', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m'] as const;
+export type Spot = { offset: number; times: number[] } & Record<(typeof POINT)[number], Num[]>;
+/** Pronóstico de un punto exacto, sin promediar con los de alrededor */
+export async function fetchSpot({ lat, lon }: City, signal?: AbortSignal): Promise<Spot> {
+  const r = await json<{ utc_offset_seconds: number; hourly: { time: number[] } & Record<(typeof POINT)[number], Num[]> }>(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=${POINT}&forecast_hours=${HOURS}&timeformat=unixtime&timezone=auto`, signal);
+  const { time, ...values } = r.hourly;
+  return { offset: r.utc_offset_seconds, times: time, ...values };
+}
+/** Si el punto cae bien adentro de la grilla ya cargada, no hace falta pedir otra */
+export function insideGrid(center: City, p: City) {
+  const lon = Math.abs(wrap(p.lon - center.lon)) / (HALF * 360), y = Math.abs(toY(p.lat) - toY(center.lat)) / HALF;
+  return lon < 0.65 && y < 0.65;
+}
+export const kilometers = (a: City, b: City) => Math.hypot((a.lat - b.lat) * 111, wrap(a.lon - b.lon) * 111 * Math.cos((a.lat * Math.PI) / 180));
 
 type RGBA = [number, number, number, number];
 type Ramp = [number, ...RGBA][];
