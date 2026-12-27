@@ -17,11 +17,25 @@ const comparison = (url: string) => {
     daily: { temperature_2m_max: [34 - i * 4], temperature_2m_min: [19 - i * 4], precipitation_probability_max: [70 - i * 15], wind_speed_10m_max: [34 + i * 3], uv_index_max: [11 - i] },
   }));
 };
+type Reply = { hourly?: Record<string, unknown[]> };
+const answer = (url: string): unknown => {
+  const n = new URL(url).searchParams.get('latitude')!.split(',').length, one = { hourly: { temperature_2m: [18.4] } };
+  const now = Math.floor(Date.now() / 36e5) * 3600;
+  const base: Reply | Reply[] = url.includes('past_hours') ? { hourly: { time: [-3, -2, -1, 0, 1].map((h) => now + h * 3600), temperature_2m: Array(5).fill(29), dew_point_2m: Array(5).fill(8) } }
+    : /forecast_hours=1&/.test(url) ? (n === 1 ? one : Array<Reply>(n).fill(one))
+      : url.includes('forecast_days=1&') ? comparison(url) as unknown as Reply[] : url.includes('forecast_hours') ? storm(url) as unknown as Reply : sampleWeather().forecast as unknown as Reply;
+  const models = new URL(url).searchParams.get('models')?.split(',');
+  if (!models) return base;
+  // Cada modelo se aparta un poco; el valor del medio queda igual al de base
+  const spread = [-1.4, -0.8, -0.3, 0.4, 0.9, 1.6];
+  const split = (b: Reply): Reply => ({ hourly: Object.fromEntries(models.flatMap((m, k) => Object.entries(b.hourly!).map(([key, v]) => [`${key}_${m}`, v.map((x) => (typeof x === 'number' && key.startsWith('temperature') ? x + spread[k] : x))]))) });
+  return Array.isArray(base) ? base.map(split) : split(base);
+};
 const cors = { 'access-control-allow-origin': '*' };
 test.beforeEach(async ({ context, page }) => {
   const w = sampleWeather();
   await context.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ json: { version: 8, sources: { tierra: { type: 'geojson', data: { type: 'Polygon', coordinates: [[[-90, -60], [-66, -60], [-66, -10], [-90, -10], [-90, -60]]] } } }, layers: [{ id: 'fondo', type: 'background', paint: { 'background-color': r.request().url().endsWith('dark') ? '#1b2433' : '#e8ecef' } }, { id: 'tierra', type: 'fill', source: 'tierra', paint: { 'fill-color': '#b0b8bf' } }] }, headers: cors }));
-  await context.route('https://api.open-meteo.com/**', (r) => r.fulfill({ json: r.request().url().includes('forecast_days=1&') ? comparison(r.request().url()) : r.request().url().includes('forecast_hours') ? storm(r.request().url()) : r.request().url().includes('&current=') ? { current: { temperature_2m: 18.4 } } : w.forecast, headers: cors }));
+  await context.route('https://api.open-meteo.com/**', (r) => r.fulfill({ json: answer(r.request().url()), headers: cors }));
   await context.route('https://air-quality-api.open-meteo.com/**', (r) => r.fulfill({ json: w.air, headers: cors }));
   await context.route('https://geocoding-api.open-meteo.com/**', (r) => r.fulfill({ json: { results: [{ name: 'San Rafael', admin1: 'Mendoza', country: 'Argentina', latitude: -34.6, longitude: -68.3 }] }, headers: cors }));
   page.on('pageerror', (e) => { throw e; });
@@ -60,7 +74,7 @@ test('elige día, hora y capa', async ({ page }) => {
 
 test('busca una ciudad, la recuerda y abre sin conexión', async ({ page, context }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Ciudades' }).click();
+  await page.getByRole('button', { name: 'Lugares' }).click();
   await page.getByLabel('Buscar otra ciudad').fill('San Raf');
   await page.getByRole('button', { name: /San Rafael/ }).click();
   const title = page.getByRole('heading', { name: 'San Rafael', exact: true });
@@ -73,16 +87,60 @@ test('busca una ciudad, la recuerda y abre sin conexión', async ({ page, contex
   await expect(title).toBeVisible();
 });
 
-test('guarda y quita ciudades', async ({ page }) => {
+test('guarda lugares con nombre y los abre con un toque', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: -33.0312, longitude: -68.8791 });
+  for (const [w, h] of [[320, 568], [390, 844], [1440, 900]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/'); await page.evaluate(() => localStorage.clear()); await page.reload();
+    const open = () => page.getByRole('button', { name: 'Lugares', exact: true }).click(), title = page.locator('h1'), chips = page.getByRole('group', { name: 'Lugares guardados' });
+    await open();
+    await page.getByRole('button', { name: 'Guardar Mendoza' }).click();
+    await page.getByRole('button', { name: 'Usar mi ubicación' }).click();
+    await expect(title).toHaveText('Mi ubicación');
+    await open();
+    await page.getByRole('button', { name: 'Guardar tu ubicación' }).click();
+    await page.getByRole('button', { name: 'Casa' }).click();
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Quitar Casa de guardados' })).toBeVisible();
+    await page.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(title).toHaveText('Casa');
+    await chips.getByRole('button', { name: /Mendoza/ }).click();
+    await expect(title).toHaveText('Mendoza');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    if (process.env.SHOTS) { await page.waitForTimeout(1800); await page.screenshot({ path: `${process.env.SHOTS}/guardados${w}.png` }); }
+    // También desde el mapa
+    if (w < 700) await page.getByRole('navigation').getByRole('button', { name: 'Mapa' }).click(); else await page.getByRole('heading', { name: 'Mapa del tiempo' }).scrollIntoViewIfNeeded();
+    const card = page.getByRole('region', { name: 'Datos del lugar elegido' });
+    await expect(card).toBeVisible();
+    await page.getByRole('button', { name: /Buscar un lugar en el mapa/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^Casa/ }).click();
+    await expect(card.getByRole('heading', { name: 'Casa' })).toBeVisible();
+    await page.waitForTimeout(1800);
+    await expect(page.getByRole('button', { name: 'Ver Casa en el mapa' })).toBeVisible();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/mapa-guardados${w}.png` });
+    await card.getByRole('button', { name: 'Quitar Casa de guardados' }).click();
+    await expect(page.getByRole('button', { name: 'Ver Casa en el mapa' })).toHaveCount(0);
+  }
+});
+
+test('combina pronósticos y corrige con la estación cercana', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  const open = () => page.getByRole('button', { name: 'Ciudades' }).click();
-  await open();
-  await page.getByRole('button', { name: 'Guardar Mendoza' }).click();
-  await expect(page.getByRole('button', { name: 'Mendoza 18°' })).toBeVisible();
+  const read = async () => Number((await page.getByTestId('temp').textContent())!.replace('°', ''));
+  await page.waitForTimeout(1200);
+  const before = await read();
+  await context.route('**/api/observation*', (r) => r.fulfill({ json: { observation: { name: 'Mendoza/Plumerillo', lat: -32.832, lon: -68.793, elevation: 709, time: Math.floor(Date.now() / 1000) - 600, temp: 34, dew: 8 } } }));
   await page.reload();
-  await open();
-  await page.getByRole('button', { name: 'Quitar Mendoza de guardadas' }).click();
-  await expect(page.getByRole('button', { name: 'Guardar Mendoza' })).toBeVisible();
+  await page.waitForTimeout(1500);
+  const after = await read(); // midió 5° más que lo previsto
+  expect(after - before).toBeGreaterThanOrEqual(3); expect(after - before).toBeLessThanOrEqual(5);
+  await page.getByRole('navigation').getByRole('button', { name: 'Datos' }).click();
+  const panel = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Confianza del pronóstico' }) }).last();
+  await expect(panel.getByText('6 pronósticos')).toBeVisible();
+  await expect(panel.getByText(/medición de Mendoza\/Plumerillo, a 7 km: 34°/)).toBeVisible();
+  await panel.scrollIntoViewIfNeeded();
+  if (process.env.SHOTS) { await page.waitForTimeout(700); await page.screenshot({ path: `${process.env.SHOTS}/confianza.png` }); }
 });
 
 test('avisa el Zonda en Cuyo y no en otras regiones', async ({ page }) => {
@@ -219,7 +277,7 @@ test('si la ubicación está bloqueada, explica qué hacer', async ({ page }) =>
 
 test('sin servidor de avisos, no muestra la campana', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Ciudades' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Lugares' })).toBeVisible();
   await page.waitForTimeout(500);
   await expect(page.getByRole('button', { name: /avisos/i })).toHaveCount(0);
 });
@@ -246,7 +304,7 @@ test('activa, cambia de ciudad y desactiva los avisos', async ({ page, context }
   await page.getByRole('button', { name: 'Activar para Mendoza' }).click();
   await expect(page.getByText('Activos para Mendoza')).toBeVisible();
   await page.getByRole('button', { name: 'Cerrar' }).click();
-  await page.getByRole('button', { name: 'Ciudades' }).click();
+  await page.getByRole('button', { name: 'Lugares' }).click();
   await page.getByLabel('Buscar otra ciudad').fill('San Raf');
   await page.getByRole('button', { name: /San Rafael/ }).click();
   await page.reload();
@@ -299,7 +357,7 @@ test('compara ciudades guardadas', async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
     await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
     await page.goto('/');
-    await page.getByRole('button', { name: 'Ciudades' }).click();
+    await page.getByRole('button', { name: 'Lugares' }).click();
     await page.getByRole('button', { name: 'Comparar ciudades' }).click();
     const box = page.getByRole('dialog', { name: 'Comparar ciudades' });
     await expect(box.getByText('19° · 33° · 34°')).toBeVisible();
@@ -329,7 +387,7 @@ test('modo oscuro', async ({ page }) => {
   await page.getByRole('navigation').getByRole('button', { name: 'Datos' }).click();
   await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOTS}/oscuro-datos.png` });
   await page.getByRole('navigation').getByRole('button', { name: 'Hoy' }).click();
-  await page.getByRole('button', { name: 'Ciudades' }).click();
+  await page.getByRole('button', { name: 'Lugares' }).click();
   await page.getByRole('button', { name: 'Guardar Mendoza' }).click();
   await page.waitForTimeout(800); await page.screenshot({ path: `${process.env.SHOTS}/oscuro-ciudades.png` });
 });

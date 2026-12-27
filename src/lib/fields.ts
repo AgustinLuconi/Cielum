@@ -1,3 +1,4 @@
+import { blend, BLENDED, fetchModels } from './blend';
 import { placeText } from './location';
 import { json, type City, type Num } from './weather';
 
@@ -47,12 +48,13 @@ export function rainText(mm: number[], times: number[], nearby: boolean, place: 
 }
 export const rainNearby = (f: Pick<Fields, 'rain'>) => f.rain.some((g) => g.some((v) => v >= DRY));
 
-const POINT = ['precipitation', 'precipitation_probability', 'temperature_2m', 'apparent_temperature', 'relative_humidity_2m', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m'] as const;
+const POINT = ['precipitation', 'precipitation_probability', 'temperature_2m', 'apparent_temperature', 'dew_point_2m', 'relative_humidity_2m', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m'] as const;
 export type Spot = { offset: number; times: number[] } & Record<(typeof POINT)[number], Num[]>;
 /** Pronóstico de un punto exacto, sin promediar con los de alrededor */
 export async function fetchSpot({ lat, lon }: City, signal?: AbortSignal): Promise<Spot> {
-  const r = await json<{ utc_offset_seconds: number; hourly: { time: number[] } & Record<(typeof POINT)[number], Num[]> }>(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=${POINT}&forecast_hours=${HOURS}&timeformat=unixtime&timezone=auto`, signal);
-  const { time, ...values } = r.hourly;
+  const where = `latitude=${lat}&longitude=${lon}&forecast_hours=${HOURS}&timeformat=unixtime&timezone=auto`;
+  const [r, models] = await Promise.all([json<{ utc_offset_seconds: number; hourly: { time: number[] } & Record<(typeof POINT)[number], Num[]> }>(`https://api.open-meteo.com/v1/forecast?${where}&hourly=${POINT}`, signal), fetchModels(where, BLENDED, signal)]);
+  const { time, ...values } = blend(r.hourly, models);
   return { offset: r.utc_offset_seconds, times: time, ...values };
 }
 /** Si el punto cae bien adentro de la grilla ya cargada, no hace falta pedir otra */
@@ -60,7 +62,6 @@ export function insideGrid(center: City, p: City) {
   const lon = Math.abs(wrap(p.lon - center.lon)) / (HALF * 360), y = Math.abs(toY(p.lat) - toY(center.lat)) / HALF;
   return lon < 0.65 && y < 0.65;
 }
-export const kilometers = (a: City, b: City) => Math.hypot((a.lat - b.lat) * 111, wrap(a.lon - b.lon) * 111 * Math.cos((a.lat * Math.PI) / 180));
 
 type RGBA = [number, number, number, number];
 type Ramp = [number, ...RGBA][];

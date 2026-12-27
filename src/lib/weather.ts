@@ -1,3 +1,5 @@
+import { BLENDED, combine, fetchModels, type Members } from './blend.js';
+
 export const HOURLY = ['temperature_2m', 'relative_humidity_2m', 'dew_point_2m', 'apparent_temperature', 'precipitation_probability', 'precipitation', 'snowfall', 'weather_code', 'pressure_msl', 'cloud_cover', 'visibility', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'uv_index'] as const;
 export const DAILY = ['weather_code', 'temperature_2m_max', 'temperature_2m_min', 'uv_index_max', 'precipitation_sum', 'precipitation_probability_max', 'wind_speed_10m_max'] as const;
 export const AIR = ['us_aqi', 'pm2_5', 'pm10', 'ozone', 'nitrogen_dioxide', 'sulphur_dioxide', 'carbon_monoxide'] as const;
@@ -11,6 +13,7 @@ export interface Forecast {
   utc_offset_seconds: number;
   hourly: Series<HourKey>;
   daily: Series<(typeof DAILY)[number]> & { sunrise: string[]; sunset: string[] };
+  members?: Members;
 }
 export interface Air { hourly: Series<AirKey> }
 export interface Weather { forecast: Forecast; air: Air | null }
@@ -26,20 +29,14 @@ export async function json<T>(url: string, signal?: AbortSignal): Promise<T> {
 }
 
 export async function fetchWeather({ lat, lon }: City, signal?: AbortSignal): Promise<Weather> {
-  const where = `latitude=${lat}&longitude=${lon}&timezone=auto`;
-  const [forecast, air] = await Promise.all([
-    json<Forecast>(`https://api.open-meteo.com/v1/forecast?${where}&forecast_days=10&hourly=${HOURLY}&daily=${DAILY},sunrise,sunset`, signal),
+  const where = `latitude=${lat}&longitude=${lon}&timezone=auto`, days = `${where}&forecast_days=10`;
+  const [base, models, air] = await Promise.all([
+    json<Forecast>(`https://api.open-meteo.com/v1/forecast?${days}&hourly=${HOURLY}&daily=${DAILY},sunrise,sunset`, signal),
+    fetchModels(days, [...BLENDED, 'precipitation'], signal),
     // Si falla la calidad del aire, el resto de la app sigue andando
     json<Air>(`https://air-quality-api.open-meteo.com/v1/air-quality?${where}&forecast_days=5&hourly=${AIR}`, signal).catch(() => null),
   ]);
-  return { forecast, air };
-}
-
-/** Temperatura actual de varias ciudades en un solo pedido */
-export async function fetchCurrent(cities: City[], signal?: AbortSignal): Promise<Num[]> {
-  interface Now { current: { temperature_2m: Num } }
-  const r = await json<Now | Now[]>(`https://api.open-meteo.com/v1/forecast?latitude=${cities.map((c) => c.lat)}&longitude=${cities.map((c) => c.lon)}&current=temperature_2m`, signal);
-  return [r].flat().map((x) => x.current.temperature_2m);
+  return { forecast: combine(base, models), air };
 }
 
 const COMPARED = ['temperature_2m', 'precipitation_probability', 'wind_speed_10m'] as const;

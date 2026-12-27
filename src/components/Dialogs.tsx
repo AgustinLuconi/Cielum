@@ -3,7 +3,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useUnits } from '../lib/units';
 import { locate, placeText } from '../lib/location';
 import { isApple, type Push } from '../lib/push';
-import { fetchCurrent, has, sameCity, searchCities, type City } from '../lib/weather';
+import type { SavedPlaces } from '../lib/saved';
+import { has, sameCity, searchCities, type City, type Num } from '../lib/weather';
+import { StarButton } from './Places';
 import { Icon, IconButton } from './ui';
 
 export function Dialog({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
@@ -18,21 +20,20 @@ export function Dialog({ title, wide, onClose, children }: { title: string; wide
 }
 
 const row = 'block min-h-12 w-full border-b border-line px-1 py-2 text-left hover:bg-celeste';
-function Saved({ cities, current, onPick, onToggle, onCompare }: { onCompare: () => void; cities: City[]; current: City; onPick: (c: City) => void; onToggle: (c: City) => void }) {
-  const temps = useQuery({ queryKey: ['current', cities.map((c) => [c.lat, c.lon])], queryFn: ({ signal }) => fetchCurrent(cities, signal), enabled: cities.length > 0, staleTime: 10 * 60_000 });
-  const units = useUnits(), kept = cities.some((c) => sameCity(c, current));
+export function SavedList({ saved, current, temps, onPick }: { saved: SavedPlaces; current: City; temps?: Num[]; onPick: (c: City) => void }) {
+  const units = useUnits();
   return (
-    <section aria-label="Ciudades guardadas" className="mb-4">
-      {cities.map((c, i) => (
+    <section aria-label="Lugares guardados" className="mb-3">
+      {saved.list.map((c, i) => (
         <div key={`${c.lat},${c.lon}`} className="flex items-center border-b border-line">
           <button type="button" onClick={() => onPick(c)} aria-current={sameCity(c, current) || undefined} className="flex min-h-13 min-w-0 flex-1 items-center justify-between gap-3 px-1 text-left hover:bg-celeste aria-[current]:text-azul">
-            <b className="wrap-anywhere">{c.name}</b>{has(temps.data?.[i]) && <span className="num text-xl">{units.temp(temps.data[i])}</span>}
+            <b className="wrap-anywhere">{c.name}</b>{has(temps?.[i]) && <span className="num text-xl">{units.temp(temps[i])}</span>}
           </button>
-          <button type="button" aria-label={`Quitar ${c.name} de guardadas`} onClick={() => onToggle(c)} className="grid size-11 shrink-0 place-items-center text-[#d99400]"><Icon name="star" size={22} filled /></button>
+          <button type="button" aria-label={`Cambiar el nombre de ${c.name}`} onClick={() => saved.rename(c)} className="grid size-11 shrink-0 place-items-center text-mute"><Icon name="edit" size={20} /></button>
+          <StarButton on name={c.name} onClick={() => saved.toggle(c)} />
         </div>
       ))}
-      {cities.length + (kept ? 0 : 1) > 1 && <button type="button" onClick={onCompare} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2.5 rounded-lg bg-celeste px-4 font-bold text-azul"><Icon name="compare" size={22} />Comparar ciudades</button>}
-      {!kept && <button type="button" onClick={() => onToggle(current)} className="flex min-h-12 w-full items-center gap-2.5 px-1 font-semibold text-azul"><Icon name="star" size={22} />Guardar {current.name}</button>}
+      {!saved.is(current) && <button type="button" onClick={() => saved.toggle(current)} className="flex min-h-12 w-full items-center gap-2.5 px-1 font-semibold text-azul"><Icon name="star" size={22} />Guardar {placeText(current.name)}</button>}
     </section>
   );
 }
@@ -57,10 +58,11 @@ export function PlaceSearch({ label, autoFocus, onPick }: { label: string; autoF
   );
 }
 
-export function SearchDialog({ saved, current, onClose, onPick, onToggle, onCompare }: { onCompare: () => void; saved: City[]; current: City; onClose: () => void; onPick: (c: City) => void; onToggle: (c: City) => void }) {
+export function SearchDialog({ saved, current, temps, onClose, onPick, onCompare }: { onCompare: () => void; saved: SavedPlaces; current: City; temps?: Num[]; onClose: () => void; onPick: (c: City) => void }) {
   return (
-    <Dialog title="Ciudades" onClose={onClose}>
-      <Saved cities={saved} current={current} onPick={onPick} onToggle={onToggle} onCompare={onCompare} />
+    <Dialog title="Lugares" onClose={onClose}>
+      <SavedList saved={saved} current={current} temps={temps} onPick={onPick} />
+      {saved.list.some((c) => !sameCity(c, current)) && <button type="button" onClick={onCompare} className="mb-4 flex min-h-12 w-full items-center justify-center gap-2.5 rounded-lg bg-celeste px-4 font-bold text-azul"><Icon name="compare" size={22} />Comparar ciudades</button>}
       <PlaceSearch label="Buscar otra ciudad" onPick={(c) => onPick(c)} />
     </Dialog>
   );

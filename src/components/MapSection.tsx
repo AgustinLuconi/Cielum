@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { City } from '../lib/weather';
+import type { SavedPlaces } from '../lib/saved';
+import type { City, Num } from '../lib/weather';
 
 const WeatherMap = lazy(() => import('./WeatherMap'));
 
@@ -10,7 +11,7 @@ class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
 }
 
 /** El mapa pesa bastante: se descarga recién cuando está por verse */
-export function MapSection({ city, onUse }: { city: City; onUse: (c: City) => void }) {
+export function MapSection({ city, saved, temps, onUse }: { city: City; saved: SavedPlaces; temps?: Num[]; onUse: (c: City) => void }) {
   const box = useRef<HTMLDivElement>(null), [seen, setSeen] = useState(false);
   useEffect(() => {
     const o = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setSeen(true); o.disconnect(); } }, { rootMargin: '200px' });
@@ -19,7 +20,7 @@ export function MapSection({ city, onUse }: { city: City; onUse: (c: City) => vo
   }, []);
   return (
     <div ref={box} className="flex min-h-[430px] flex-1 flex-col">
-      {seen && <Guard><Suspense fallback={<p className="text-mute">Abriendo el mapa…</p>}><WeatherMap city={city} onUse={onUse} /></Suspense></Guard>}
+      {seen && <Guard><Suspense fallback={<p className="text-mute">Abriendo el mapa…</p>}><WeatherMap city={city} saved={saved} temps={temps} onUse={onUse} /></Suspense></Guard>}
     </div>
   );
 }
