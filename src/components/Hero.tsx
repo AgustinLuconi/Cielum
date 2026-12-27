@@ -1,5 +1,5 @@
 import { useReducedMotion, useSpring, useTransform, motion } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { clock, dateText, describe, has, localNow, num } from '../lib/weather';
 import { useUnits } from '../lib/units';
 import type { View } from '../lib/view';
@@ -15,8 +15,8 @@ function Temperature({ value: celsius }: { value: number }) {
   return <motion.span>{text}</motion.span>;
 }
 
-interface Props { view: View; city: string; status: string; onRetry?: () => void; onSearch?: () => void; onInstall?: () => void; onAlerts?: () => void; alertsOn?: boolean }
-export function Hero({ view, city, status, onRetry, onSearch, onInstall, onAlerts, alertsOn }: Props) {
+interface Props { view: View; city: string; status: string; onRetry?: () => void; onSearch?: () => void; onInstall?: () => void; onAlerts?: () => void; alertsOn?: boolean; children?: ReactNode }
+export function Hero({ view, city, status, onRetry, onSearch, onInstall, onAlerts, alertsOn, children }: Props) {
   const [ink, setInk] = useState('#0E2238');
   const units = useUnits();
   const { at, date, hour, daily } = view, temp = at('temperature_2m');
@@ -32,7 +32,7 @@ export function Hero({ view, city, status, onRetry, onSearch, onInstall, onAlert
           </div>
           {onAlerts && <IconButton name="bell" label={alertsOn ? 'Avisos activados' : 'Activar avisos'} filled={alertsOn} onClick={onAlerts} />}
           {onInstall && <IconButton name="install" label="Instalar la app" onClick={onInstall} />}
-          {onSearch && <IconButton name="search" label="Ciudades" onClick={onSearch} />}
+          {onSearch && <IconButton name="search" label="Lugares" onClick={onSearch} />}
         </div>
         <div className="mt-3.5 flex flex-wrap items-end gap-x-4 gap-y-2.5">
           <div data-testid="temp" className="text-[clamp(6rem,32vw,8rem)]/[0.82] font-bold tracking-[-0.03em] md:text-[clamp(6rem,11vw,9rem)]/[0.82]" style={{ fontStretch: '78%' }}>
@@ -51,6 +51,7 @@ export function Hero({ view, city, status, onRetry, onSearch, onInstall, onAlert
           {status}{onRetry && <button type="button" onClick={onRetry} className="min-h-8 shrink-0 px-1 font-bold text-azul">Reintentar</button>}
         </p>
       )}
+      {children}
     </header>
   );
 }

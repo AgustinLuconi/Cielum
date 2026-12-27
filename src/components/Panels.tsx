@@ -3,8 +3,10 @@ import { useRef } from 'react';
 import { moonLight, moonName } from '../lib/moon';
 import { useUnits } from '../lib/units';
 import type { View } from '../lib/view';
-import { describe, has, isHail, num, pick, uvLevel, type Num } from '../lib/weather';
+import { clock, describe, has, isHail, num, pick, uvLevel, type Num } from '../lib/weather';
 import type { Zonda } from '../lib/zonda';
+import type { Correction } from '../lib/blend';
+import { Confidence } from './Confidence';
 import { GoOut } from './GoOut';
 import { Panel, Scale, ScaleRow, Stat } from './ui';
 import { ZondaPanel } from './ZondaPanel';
@@ -69,7 +71,7 @@ function SunMoon({ view: { rise, set, hour, moon, flip, daily } }: { view: View 
   );
 }
 
-export function Panels({ view, from: start, zonda, now }: { view: View; from: number; zonda: Zonda | null; now: string }) {
+export function Panels({ view, from: start, zonda, now, correction }: { correction?: Correction | null; view: View; from: number; zonda: Zonda | null; now: string }) {
   const { at, airAt, values, daily, hour } = view;
   const units = useUnits();
   const wind = at('wind_speed_10m'), from = at('wind_direction_10m'), side = has(from) ? DIRECTIONS[Math.round(from / 45) % 8] : '';
@@ -80,6 +82,7 @@ export function Panels({ view, from: start, zonda, now }: { view: View; from: nu
     <div className="enter xl:columns-[300px] xl:gap-3.5">
       {zonda && <ZondaPanel zonda={zonda} now={now} />}
       <GoOut view={view} from={start} />
+      <Confidence forecast={view.f} iso={`${view.date}T${clock(hour)}`} correction={correction} />
       <Panel title="Temperatura y humedad" tint="var(--temp-fondo)">
         <ScaleRow name="Temperatura" value={at('temperature_2m')} text={units.temp(at('temperature_2m'))} percent={heat} gradient={HEAT} />
         <ScaleRow name="Sensación térmica" value={at('apparent_temperature')} text={units.temp(at('apparent_temperature'))} percent={heat} gradient={HEAT} />

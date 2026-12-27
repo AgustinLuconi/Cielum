@@ -4,6 +4,7 @@ import * as webpush from 'web-push';
 import { sampleWeather } from '../src/lib/sample';
 import { notices } from '../src/lib/alerts';
 import { check } from './check';
+import { nearest } from './observation';
 import { createTables, pushKeys, type Sql } from './db';
 import type { Message, Send } from './push';
 import { parse, remove, save } from './subscriptions';
@@ -85,5 +86,17 @@ describe('revisión, contra un Postgres real', () => {
     const r = webpush.generateRequestDetails({ endpoint: 'https://fcm.googleapis.com/x', keys: { p256dh, auth: Buffer.alloc(16, 1).toString('base64url') } }, 'hola', { vapidDetails: { subject: 'https://github.com/AgustinLuconi/Cielum', ...a } });
     expect(r.headers.Authorization).toContain(a.publicKey);
     expect(r.body!.length).toBeGreaterThan(50);
+  });
+});
+
+describe('estación más cercana', () => {
+  const now = Date.UTC(2026, 11, 27, 17, 40), t = Date.UTC(2026, 11, 27, 17) / 1000, me = { lat: -32.89, lon: -68.83 };
+  // Formato real del servicio, tal como respondió para Mendoza
+  const same = { icaoId: 'SAME', obsTime: t, temp: 31, dewp: 7, lat: -32.832, lon: -68.793, elev: 709, name: 'Mendoza/Plumerillo Arpt, M, AR' };
+  it('elige la más cercana y limpia el nombre', () => expect(nearest([{ ...same, lat: -33.1, name: 'Lejos' }, same], me, now)).toMatchObject({ name: 'Mendoza/Plumerillo', temp: 31, dew: 7, elevation: 709 }));
+  it('descarta las viejas, lejanas, incompletas o imposibles', () => {
+    for (const bad of [{ ...same, obsTime: t - 7200 }, { ...same, lat: -34 }, { ...same, temp: null }, { ...same, temp: 99 }, { ...same, obsTime: undefined }]) expect(nearest([bad], me, now)).toBeNull();
+    expect(nearest([{ ...same, dewp: 40 }], me, now)!.dew).toBeNull();
+    expect(nearest([], me, now)).toBeNull();
   });
 });

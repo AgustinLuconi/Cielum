@@ -1,8 +1,9 @@
 import { describe as group, expect, it } from 'vitest';
+import { blend, combine, correct, correctForecast, kilometers, median, MODELS, weight, type Correction } from './blend';
 import { curvePath } from './curve';
 import { moonFlip, moonLight, moonName, moonPhase } from './moon';
 import { goOut } from './outdoor';
-import { atHour, colorAt, RAMPS, rainGrid, insideGrid, kilometers, rainText, sample, SIDE } from './fields';
+import { atHour, colorAt, RAMPS, rainGrid, insideGrid, rainText, sample, SIDE } from './fields';
 import { sampleWeather } from './sample';
 import { makeUnits, METRIC } from './units';
 import { makeView } from './view';
@@ -96,7 +97,7 @@ group('mapa de lluvia', () => {
     const at = (lat: number, lon: number) => insideGrid(city, { name: '', lat, lon });
     expect([at(-33.0, -68.9), at(-34.6, -68.3), at(-32.9, -65), at(40.4, -3.7)]).toEqual([true, true, false, false]);
     expect(insideGrid({ name: '', lat: -18, lon: 179.9 }, { name: '', lat: -18, lon: -179.9 })).toBe(true);
-    expect(kilometers(city, { name: 'San Rafael', lat: -34.61, lon: -68.33 })).toBeCloseTo(195, -1);
+    expect(kilometers(city, { lat: -34.61, lon: -68.33 })).toBeCloseTo(195, -1);
   });
   it('interpola entre horas y entre puntos, sin salirse', () => {
     const a = new Float32Array(SIDE * SIDE).fill(10), b = new Float32Array(SIDE * SIDE).fill(20);
@@ -147,4 +148,42 @@ group('unidades', () => {
     expect(metric.temp(-0.3)).toBe('0°');
     expect([metric.temp(null), metric.speedText(undefined)]).toEqual(['s/d', 's/d']);
   });
+});
+
+group('pronóstico combinado', () => {
+  const ids = Object.keys(MODELS), { forecast: f } = sampleWeather();
+  it('usa el valor del medio, sin dejarse llevar por uno muy distinto ni por los que faltan', () => {
+    expect([median([1, 9, 2]), median([4, 1, 2, 3])]).toEqual([2, 2.5]);
+    const out = blend({ temperature_2m: [30, 30, null] }, { temperature_2m_gfs_seamless: [31, null, null], temperature_2m_icon_seamless: [55, null, 12] }, ['temperature_2m']);
+    expect(out.temperature_2m).toEqual([31, 30, 12]);
+    expect(blend({ temperature_2m: [30] }, null).temperature_2m).toEqual([30]);
+  });
+  it('las ráfagas nunca quedan por debajo del viento', () => {
+    expect(blend({ wind_speed_10m: [10], wind_gusts_10m: [12] }, { wind_speed_10m_gfs_seamless: [30], wind_speed_10m_icon_seamless: [30], wind_gusts_10m_gfs_seamless: [12] }).wind_gusts_10m).toEqual([30]);
+  });
+  it('la máxima del día coincide con la curva, y sin modelos no cambia nada', () => {
+    const models = Object.fromEntries(ids.map((m) => [`temperature_2m_${m}`, f.hourly.temperature_2m.map((t) => t! + 2)])), c = combine(f, models);
+    expect(c.daily.temperature_2m_max[0]).toBe(Math.max(...(c.hourly.temperature_2m.slice(0, 24) as number[])));
+    expect(c.daily.temperature_2m_max[0]).toBe(36);
+    expect(c.members!.names).toHaveLength(6);
+    expect(combine(f, null)).toBe(f);
+    expect(combine(f, {})).toBe(f);
+  });
+});
+
+group('corrección con la estación', () => {
+  const c: Correction = { station: 'El Plumerillo', km: 0, time: 0, measured: 33, temp: 4, dew: -2 }, series = { temperature_2m: [30, 30, 30], apparent_temperature: [31, 31, 31], dew_point_2m: [10, 10, 10], relative_humidity_2m: [29, 29, 29] };
+  it('corrige del todo al medir y se va apagando con las horas y la distancia', () => {
+    const t = correct(series, [0, 6 * 3600, 72 * 3600], c).temperature_2m as number[];
+    expect(t[0]).toBeCloseTo(34); expect(t[1]).toBeCloseTo(30 + 4 / Math.E); expect(t[2]).toBeCloseTo(30, 2);
+    expect(weight({ ...c, km: 50 }, 0)).toBeCloseTo(1 / Math.E);
+  });
+  it('no corrige más de 7 grados y mantiene una humedad posible', () => {
+    const out = correct(series, [0, 0, 0], { ...c, temp: 25, dew: 60 });
+    expect(out.temperature_2m[0]).toBe(37);
+    expect(out.relative_humidity_2m[0]).toBeGreaterThan(0); expect(out.relative_humidity_2m[0]).toBeLessThanOrEqual(100);
+    expect(out.dew_point_2m[0]).toBeLessThanOrEqual(out.temperature_2m[0]);
+  });
+  it('sin medición deja el pronóstico igual', () => expect(correctForecast(f0, null)).toBe(f0));
+  const f0 = sampleWeather().forecast;
 });

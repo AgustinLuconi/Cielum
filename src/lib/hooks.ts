@@ -1,4 +1,11 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { DEMO } from '../config';
+import { fetchCorrection } from './blend';
+import type { City } from './weather';
+
+/** Diferencia entre la medición de la estación cercana y el pronóstico. Sin servidor o sin estación, no corrige nada. */
+export const useCorrection = (city: City) => useQuery({ queryKey: ['correction', city.lat.toFixed(1), city.lon.toFixed(1)], queryFn: ({ signal }) => fetchCorrection(city, signal), enabled: !DEMO, retry: 0, staleTime: 15 * 60_000, refetchInterval: 15 * 60_000 }).data;
 
 export function useStored<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(() => { try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? initial; } catch { return initial; } });

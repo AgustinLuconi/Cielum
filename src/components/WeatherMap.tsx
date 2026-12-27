@@ -4,12 +4,15 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { atHour, fetchFields, fetchSpot, gradient, hourText, insideGrid, kilometers, paint, rainGrid, rainNearby, rainText, RAMPS, sample, SIZE, type Fields, type Layer, type Spot } from '../lib/fields';
-import { useStored } from '../lib/hooks';
+import { atHour, fetchFields, fetchSpot, gradient, hourText, insideGrid, paint, rainGrid, rainNearby, rainText, RAMPS, sample, SIZE, type Fields, type Layer, type Spot } from '../lib/fields';
+import { correct, kilometers } from '../lib/blend';
+import { useCorrection, useStored } from '../lib/hooks';
 import { locate, placeText, type Located } from '../lib/location';
+import type { SavedPlaces } from '../lib/saved';
 import { useUnits } from '../lib/units';
 import { clock, has, num, sameCity, type City, type Num } from '../lib/weather';
-import { Dialog, PlaceSearch } from './Dialogs';
+import { Dialog, PlaceSearch, SavedList } from './Dialogs';
+import { StarButton } from './Places';
 import { Icon, Stat } from './ui';
 
 setWorkerUrl(workerUrl);
@@ -18,7 +21,7 @@ const styleUrl = () => `https://tiles.openfreemap.org/styles/${dark.matches ? 'd
 
 type Target = { place: City; from: 'app' | 'busqueda' | 'dispositivo' | 'mapa' };
 
-function useMap(center: City, target: Target, me: Located | null, onTap: (c: City) => void, onFail: () => void) {
+function useMap(center: City, target: Target, me: Located | null, saved: City[], onTap: (c: City, from: Target['from']) => void, onFail: () => void) {
   const box = useRef<HTMLDivElement>(null), map = useRef<MapLibreMap | null>(null), pin = useRef<Marker | null>(null);
   const [canvas] = useState(() => Object.assign(document.createElement('canvas'), { width: SIZE, height: SIZE }));
   const corners = useRef(rainGrid(center).corners), tap = useRef(onTap), first = useRef(target);
@@ -37,7 +40,7 @@ function useMap(center: City, target: Target, me: Located | null, onTap: (c: Cit
       // Debajo de los nombres, para que se sigan leyendo
       m.addLayer({ id: 'fields', type: 'raster', source: 'fields', paint: { 'raster-fade-duration': 0 } }, layers.find((l) => l.type === 'symbol')?.id);
     });
-    m.on('click', (e) => { const p = e.lngLat.wrap(); tap.current({ name: nearby(m, p.lat, p.lng), lat: +p.lat.toFixed(4), lon: +p.lng.toFixed(4) }); });
+    m.on('click', (e) => { const p = e.lngLat.wrap(); tap.current({ name: nearby(m, p.lat, p.lng), lat: +p.lat.toFixed(4), lon: +p.lng.toFixed(4) }, 'mapa'); });
     m.on('error', () => { if (!m.isStyleLoaded()) onFail(); });
     const theme = () => m.setStyle(styleUrl());
     dark.addEventListener('change', theme);
@@ -55,6 +58,17 @@ function useMap(center: City, target: Target, me: Located | null, onTap: (c: Cit
     const dot = new Marker({ element: Object.assign(document.createElement('div'), { className: 'me-pin' }) }).setLngLat([me.city.lon, me.city.lat]).addTo(map.current);
     return () => { dot.remove(); };
   }, [me]);
+  // Una estrella en cada lugar guardado; al tocarla se abre
+  useEffect(() => {
+    const m = map.current; if (!m) return;
+    const marks = saved.map((c) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: 'saved-pin', textContent: c.name });
+      b.setAttribute('aria-label', `Ver ${c.name} en el mapa`);
+      b.addEventListener('click', (e) => { e.stopPropagation(); tap.current(c, 'mapa'); });
+      return new Marker({ element: b, anchor: 'bottom', offset: [0, -12] }).setLngLat([c.lon, c.lat]).addTo(m);
+    });
+    return () => marks.forEach((x) => x.remove());
+  }, [saved]);
   return { box, map, canvas };
 }
 
@@ -65,7 +79,7 @@ function nearby(m: MapLibreMap, lat: number, lon: number) {
     if (s.type !== 'vector') continue;
     for (const f of m.querySourceFeatures(id, { sourceLayer: 'place' })) {
       if (f.geometry.type !== 'Point' || !['city', 'town', 'village', 'suburb', 'hamlet'].includes(String(f.properties.class))) continue;
-      const [x, y] = f.geometry.coordinates, d = kilometers({ name: '', lat, lon }, { name: '', lat: y, lon: x }), label = f.properties['name:es'] ?? f.properties.name;
+      const [x, y] = f.geometry.coordinates, d = kilometers({ lat, lon }, { lat: y, lon: x }), label = f.properties['name:es'] ?? f.properties.name;
       if (d < best && label) { best = d; name = String(label); }
     }
   }
@@ -174,7 +188,7 @@ const LAYERS: [Layer, string][] = [['rain', 'Lluvia'], ['wind', 'Viento'], ['tem
 const SIDES = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
 const between = (v: Num[], at: number) => { const i = Math.floor(at), a = v[i], b = v[Math.min(v.length - 1, i + 1)]; return has(a) && has(b) ? a + (b - a) * (at - i) : (a ?? null); };
 
-export default function WeatherMap({ city, onUse }: { city: City; onUse: (c: City) => void }) {
+export default function WeatherMap({ city, saved, temps, onUse }: { city: City; saved: SavedPlaces; temps?: Num[]; onUse: (c: City) => void }) {
   const [broken, setBroken] = useState(false), [fail] = useState(() => () => setBroken(true)), units = useUnits();
   const [target, setTarget] = useState<Target>({ place: city, from: 'app' }), [center, setCenter] = useState(city);
   const [me, setMe] = useState<Located | null>(null), [locating, setLocating] = useState(false), [problem, setProblem] = useState(''), [searching, setSearching] = useState(false);
@@ -182,12 +196,16 @@ export default function WeatherMap({ city, onUse }: { city: City; onUse: (c: Cit
   // Si cambia la ciudad de la app, el mapa la acompaña
   const [known, setKnown] = useState(city);
   if (!sameCity(known, city)) { setKnown(city); if (!sameCity(target.place, city)) go(city, 'app'); }
-  const { box, map, canvas } = useMap(center, target, me, (c) => go(c, 'mapa'), fail), streams = useRef<HTMLCanvasElement>(null);
+  // Al ponerle nombre a un lugar, mostrarlo enseguida
+  const named = saved.list.find((c) => sameCity(c, target.place));
+  if (named && named.name !== target.place.name) setTarget({ place: named, from: 'mapa' });
+  const { box, map, canvas } = useMap(center, target, me, saved.list, (c, from) => go(c, from), fail), streams = useRef<HTMLCanvasElement>(null);
   const [layer, setLayer] = useState<Layer>('rain'), [hour, setHour] = useState(0), at = useRef(0), { place } = target;
   const findMe = () => { setLocating(true); setProblem(''); locate().then((l) => { setMe(l); go(l.city, 'dispositivo'); }, (e: Error) => setProblem(e.message)).finally(() => setLocating(false)); };
 
   const q = useQuery({ queryKey: ['fields', center.lat, center.lon], queryFn: ({ signal }) => fetchFields(center, signal), staleTime: 30 * 60_000, networkMode: 'always' }), fields = q.data;
-  const p = useQuery({ queryKey: ['spot', place.lat, place.lon], queryFn: ({ signal }) => fetchSpot(place, signal), staleTime: 15 * 60_000, networkMode: 'always' }), spot = p.data;
+  const p = useQuery({ queryKey: ['spot', place.lat, place.lon], queryFn: ({ signal }) => fetchSpot(place, signal), staleTime: 15 * 60_000, networkMode: 'always' });
+  const fix = useCorrection(place), spot = p.data && correct(p.data, p.data.times, fix);
   useEffect(() => {
     at.current = hour;
     const ctx = canvas.getContext('2d')!;
@@ -230,7 +248,7 @@ export default function WeatherMap({ city, onUse }: { city: City; onUse: (c: Cit
       </div>
       {full && spot && <p className="note mx-auto mt-1 w-full max-w-[900px] truncate px-4 [@media(max-height:500px)]:hidden">{placeText(place.name)}: {units.temp(read('temperature_2m'))}, lluvia {num(read('precipitation_probability'))} %, viento {units.speedText(read('wind_speed_10m'))}</p>}
       <section aria-label="Datos del lugar elegido" hidden={full} className="mt-3.5 rounded-[20px] bg-(--presion-fondo) p-4">
-        <h3 className="text-lg/[1.25] font-bold wrap-anywhere">{place.name}</h3>
+        <div className="-mt-2 -mr-2 flex items-center justify-between gap-2"><h3 className="text-lg/[1.25] font-bold wrap-anywhere">{place.name}</h3><StarButton on={saved.is(place)} name={place.name} onClick={() => saved.toggle(place)} /></div>
         <p className="note">{me && sameCity(me.city, place) ? `Precisión de ${me.accuracy < 1000 ? `${num(me.accuracy)} m` : `${num(me.accuracy / 1000, 1)} km`}` : 'Tocá el mapa para ver los datos de otro punto'}</p>
         <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-3 min-[380px]:grid-cols-4">
           <Stat label="Temp." value={units.temp(read('temperature_2m'))} note={`Sens. ${units.temp(read('apparent_temperature'))}`} />
@@ -246,7 +264,7 @@ export default function WeatherMap({ city, onUse }: { city: City; onUse: (c: Cit
         )}
       </section>
       <p hidden={full} className="note mt-2 px-1">Los datos del lugar se calculan para ese punto. Los colores son un pronóstico, no un radar: hay un punto cada 70 km, más o menos, y una tormenta chica puede no aparecer.</p>
-      {searching && <Dialog title="Buscar en el mapa" onClose={() => setSearching(false)}><PlaceSearch label="Nombre del lugar" autoFocus onPick={(c, accuracy) => { setSearching(false); if (accuracy !== undefined) setMe({ city: c, accuracy }); go(c, accuracy === undefined ? 'busqueda' : 'dispositivo'); }} /></Dialog>}
+      {searching && <Dialog title="Buscar en el mapa" onClose={() => setSearching(false)}><SavedList saved={saved} current={place} temps={temps} onPick={(c) => { setSearching(false); go(c, 'busqueda'); }} /><PlaceSearch label="Nombre del lugar" onPick={(c, accuracy) => { setSearching(false); if (accuracy !== undefined) setMe({ city: c, accuracy }); go(c, accuracy === undefined ? 'busqueda' : 'dispositivo'); }} /></Dialog>}
     </div>
   );
 }

@@ -16,7 +16,7 @@ const persister = createSyncStoragePersister({ storage, key: 'cielum.cache' });
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <PersistQueryClientProvider client={client} persistOptions={{ persister, maxAge: WEEK, buster: '1', dehydrateOptions: { shouldDehydrateQuery: (q) => q.queryKey[0] === 'weather' && q.state.status === 'success' } }}>
+    <PersistQueryClientProvider client={client} persistOptions={{ persister, maxAge: WEEK, buster: '2', dehydrateOptions: { shouldDehydrateQuery: (q) => q.queryKey[0] === 'weather' && q.state.status === 'success' } }}>
       <MotionConfig reducedMotion="user"><App /></MotionConfig>
     </PersistQueryClientProvider>
   </StrictMode>,
