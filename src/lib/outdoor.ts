@@ -12,7 +12,7 @@ export function comfort(feels: Num, rain: Num, uv: Num, gust: Num, code: Num): n
   return temp * (1 - (rain ?? 0) / 110) * ramp(uv ?? 0, 5, 11, 0.5) * ramp(gust ?? 0, 35, 80, 0.2);
 }
 
-export function goOut({ values }: Pick<View, 'values'>, from: number) {
+export function goOut({ values }: Pick<View, 'values'>, from: number, temp = (v: Num) => `${num(v)}°`) {
   const feels = values('apparent_temperature'), rain = values('precipitation_probability'), uv = values('uv_index'), gust = values('wind_gusts_10m'), code = values('weather_code');
   const score = feels.map((t, h) => comfort(t, rain[h], uv[h], gust[h], code[h]));
   let best: { from: number; to: number; text: string } | null = null, top = 0.45; // por debajo de esto no vale la pena recomendarlo
@@ -23,7 +23,7 @@ export function goOut({ values }: Pick<View, 'values'>, from: number) {
     if (s <= top) continue;
     top = s;
     const cut = (v: Num[]) => v.slice(h, h + SPAN).filter(has), wet = Math.max(0, ...cut(rain)), warm = cut(feels);
-    best = { from: h, to: h + SPAN, text: `Sensación de ${num(warm.reduce((a, b) => a + b, 0) / warm.length)}°, ${wet < 20 ? 'sin lluvia' : `lluvia ${num(wet)} %`} y UV ${uvLevel(Math.max(0, ...cut(uv)))}` };
+    best = { from: h, to: h + SPAN, text: `Sensación de ${temp(warm.reduce((a, b) => a + b, 0) / warm.length)}, ${wet < 20 ? 'sin lluvia' : `lluvia ${num(wet)} %`} y UV ${uvLevel(Math.max(0, ...cut(uv)))}` };
   }
   const rest = (v: Num[]) => v.slice(Math.max(FIRST, from), LAST + 1).filter(has), max = (v: Num[]) => Math.max(-99, ...rest(v));
   const take = [max(rain) >= 40 && 'Paraguas', max(uv) >= 3 && 'Protector solar', max(feels) >= 30 && 'Agua', Math.min(99, ...rest(feels)) < 14 && 'Abrigo', max(gust) >= 50 && 'Rompeviento'].filter((x) => x !== false);

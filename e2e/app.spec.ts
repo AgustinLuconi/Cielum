@@ -6,11 +6,20 @@ const storm = (url: string) => {
   const p = new URL(url).searchParams, lat = p.get('latitude')!.split(',').map(Number), lon = p.get('longitude')!.split(',').map(Number), n = lat.length, start = Math.floor(Date.now() / 36e5) * 3600;
   return lat.map((a, i) => ({ hourly: { time: Array.from({ length: 24 }, (_, h) => start + h * 3600), precipitation: Array.from({ length: 24 }, (_, h) => { const x = lon[(n - 1) / 2] - 4 + h * 0.6, y = lat[(n - 1) / 2] + 0.4; return +(14 * Math.exp(-(((lon[i] - x) / 0.75) ** 2) - ((a - y) / 0.9) ** 2)).toFixed(1); }) } }));
 };
+// La misma jornada para todas, cada ciudad 4° más fría que la anterior; la última, con otra hora local
+const comparison = (url: string) => {
+  const { forecast: f } = sampleWeather(), n = new URL(url).searchParams.get('latitude')!.split(',').length, day = <T,>(v: T[]) => v.slice(0, 24);
+  return Array.from({ length: n }, (_, i) => ({
+    utc_offset_seconds: i === 3 ? 3600 : -10800, current: { time: `${f.daily.time[0]}T14:00`, temperature_2m: 33 - i * 4 },
+    hourly: { time: day(f.hourly.time), temperature_2m: day(f.hourly.temperature_2m).map((t) => t! - i * 4), precipitation_probability: day(f.hourly.precipitation_probability).map((p) => Math.min(100, p! * (1 + i / 3))), wind_speed_10m: day(f.hourly.wind_speed_10m).map((w) => w! + i * 3) },
+    daily: { temperature_2m_max: [34 - i * 4], temperature_2m_min: [19 - i * 4], precipitation_probability_max: [70 - i * 15], wind_speed_10m_max: [34 + i * 3], uv_index_max: [11 - i] },
+  }));
+};
 const cors = { 'access-control-allow-origin': '*' };
 test.beforeEach(async ({ context, page }) => {
   const w = sampleWeather();
   await context.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ json: { version: 8, sources: {}, layers: [{ id: 'fondo', type: 'background', paint: { 'background-color': r.request().url().endsWith('dark') ? '#1b2433' : '#e8ecef' } }] }, headers: cors }));
-  await context.route('https://api.open-meteo.com/**', (r) => r.fulfill({ json: r.request().url().includes('forecast_hours') ? storm(r.request().url()) : r.request().url().includes('&current=') ? { current: { temperature_2m: 18.4 } } : w.forecast, headers: cors }));
+  await context.route('https://api.open-meteo.com/**', (r) => r.fulfill({ json: r.request().url().includes('forecast_days=1&') ? comparison(r.request().url()) : r.request().url().includes('forecast_hours') ? storm(r.request().url()) : r.request().url().includes('&current=') ? { current: { temperature_2m: 18.4 } } : w.forecast, headers: cors }));
   await context.route('https://air-quality-api.open-meteo.com/**', (r) => r.fulfill({ json: w.air, headers: cors }));
   await context.route('https://geocoding-api.open-meteo.com/**', (r) => r.fulfill({ json: { results: [{ name: 'San Rafael', admin1: 'Mendoza', country: 'Argentina', latitude: -34.6, longitude: -68.3 }] }, headers: cors }));
   page.on('pageerror', (e) => { throw e; });
@@ -41,7 +50,7 @@ test('elige día, hora y capa', async ({ page }) => {
   await setHour(page, 20);
   await expect(page.getByText('Tormenta con granizo').first()).toBeVisible();
   await page.getByRole('button', { name: 'Viento', exact: true }).click();
-  await expect(page.getByLabel('Hora del día')).toHaveAttribute('aria-valuetext', '20 h, Viento: 34 km/h');
+  await expect(page.getByLabel('Hora del día')).toHaveAttribute('aria-valuetext', /20 h, Viento: 34\skm\/h/);
   await page.getByRole('button', { pressed: false }).filter({ hasText: '%' }).last().click();
   await expect(page.getByTestId('when')).toHaveText('20:00');
   if (process.env.SHOTS) { await page.waitForTimeout(1200); await page.screenshot({ path: `${process.env.SHOTS}/dia.png` }); }
@@ -166,6 +175,46 @@ test('muestra el aviso que llega con la app instalada', async ({ page, context, 
   await cdp.send('ServiceWorker.enable');
   await cdp.send('ServiceWorker.deliverPushMessage', { origin: baseURL!, registrationId: await id, data: JSON.stringify({ title: 'Posible viento Zonda', body: 'Mendoza: hoy', tag: 'zonda:1' }) });
   await expect.poll(() => worker.evaluate(() => (self as unknown as { seen: string[] }).seen)).toEqual(['Posible viento Zonda | Mendoza: hoy | zonda:1']);
+});
+
+test('cambia las unidades en toda la app y las recuerda', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await setHour(page, 14);
+  await expect(page.getByTestId('temp')).toHaveText('33°');
+  await page.getByRole('button', { name: '°F' }).click();
+  await page.getByRole('button', { name: 'm/s' }).click();
+  await expect(page.getByTestId('temp')).toHaveText('91°');
+  await expect(page.getByText('km/h', { exact: false })).toHaveCount(1); // solo el botón para volver
+  await page.reload();
+  await setHour(page, 14);
+  await expect(page.getByTestId('temp')).toHaveText('91°');
+  await page.getByRole('button', { name: 'Viento', exact: true }).click();
+  await expect(page.getByLabel('Hora del día')).toHaveAttribute('aria-valuetext', /4,4\sm\/s/);
+  if (process.env.SHOTS) { await page.waitForTimeout(800); await page.screenshot({ path: `${process.env.SHOTS}/unidades.png` }); }
+});
+
+test('compara ciudades guardadas', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('cielum.saved', JSON.stringify([['Mendoza', -32.8908, -68.8272], ['San Rafael', -34.6, -68.3], ['Buenos Aires', -34.6, -58.4], ['Madrid', 40.4, -3.7], ['Ushuaia', -54.8, -68.3]].map(([name, lat, lon]) => ({ name, lat, lon })))));
+  for (const [w, h, dark] of [[320, 568, 0], [390, 844, 1], [1440, 900, 0]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Ciudades' }).click();
+    await page.getByRole('button', { name: 'Comparar ciudades' }).click();
+    const box = page.getByRole('dialog', { name: 'Comparar ciudades' });
+    await expect(box.getByText('19° · 33° · 34°')).toBeVisible();
+    await expect(box.getByText('Cada ciudad se muestra en su propia hora local.')).toBeVisible();
+    expect(await box.evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
+    await expect(box.getByRole('button', { name: 'Ushuaia' })).toBeDisabled();
+    await box.getByRole('button', { name: 'Lluvia' }).click();
+    await box.getByLabel('Hora para comparar').fill('20');
+    await expect(box.getByLabel('Hora para comparar')).toHaveAttribute('aria-valuetext', /Mendoza: 70 %, San Rafael: 93 %/);
+    if (process.env.SHOTS) { await box.getByRole('button', { name: 'Temperatura' }).click(); await page.waitForTimeout(900); await page.screenshot({ path: `${process.env.SHOTS}/comparar${w}.png` }); }
+    await box.getByRole('button', { name: 'Madrid' }).click();
+    await box.getByRole('button', { name: 'Ushuaia' }).click();
+    await expect(box.getByLabel('Hora para comparar')).toHaveAttribute('aria-valuetext', /Ushuaia/);
+  }
 });
 
 test('modo oscuro', async ({ page }) => {
