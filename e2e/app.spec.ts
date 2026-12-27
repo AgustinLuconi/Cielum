@@ -155,11 +155,17 @@ test('muestra el aviso que llega con la app instalada', async ({ page, context, 
   await context.grantPermissions(['notifications']);
   await page.goto('/');
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  // Se anota lo que se pide mostrar: el navegador reducido que usa GitHub no guarda las notificaciones
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+  await worker.evaluate(() => {
+    const seen: string[] = []; Object.assign(self, { seen });
+    ServiceWorkerRegistration.prototype.showNotification = async (title, options) => { seen.push(`${title} | ${options?.body} | ${options?.tag}`); };
+  });
   const cdp = await context.newCDPSession(page);
   const id = new Promise<string>((ok) => cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations: [r] }) => r && ok(r.registrationId)));
   await cdp.send('ServiceWorker.enable');
   await cdp.send('ServiceWorker.deliverPushMessage', { origin: baseURL!, registrationId: await id, data: JSON.stringify({ title: 'Posible viento Zonda', body: 'Mendoza: hoy', tag: 'zonda:1' }) });
-  await expect.poll(() => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => `${n.title} | ${n.body} | ${n.tag}`))).toEqual(['Posible viento Zonda | Mendoza: hoy | zonda:1']);
+  await expect.poll(() => worker.evaluate(() => (self as unknown as { seen: string[] }).seen)).toEqual(['Posible viento Zonda | Mendoza: hoy | zonda:1']);
 });
 
 test('modo oscuro', async ({ page }) => {
