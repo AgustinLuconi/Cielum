@@ -4,7 +4,9 @@ import { sampleWeather } from '../src/lib/sample';
 // Una tormenta que cruza la zona de oeste a este y llega al centro a la hora 6
 const storm = (url: string) => {
   const p = new URL(url).searchParams, lat = p.get('latitude')!.split(',').map(Number), lon = p.get('longitude')!.split(',').map(Number), n = lat.length, start = Math.floor(Date.now() / 36e5) * 3600;
-  return lat.map((a, i) => ({ hourly: { time: Array.from({ length: 24 }, (_, h) => start + h * 3600), precipitation: Array.from({ length: 24 }, (_, h) => { const x = lon[(n - 1) / 2] - 4 + h * 0.6, y = lat[(n - 1) / 2] + 0.4; return +(14 * Math.exp(-(((lon[i] - x) / 0.75) ** 2) - ((a - y) / 0.9) ** 2)).toFixed(1); }), temperature_2m: Array.from({ length: 24 }, (_, h) => 24 + 6 * Math.sin(h / 4) + (lon[i] - lon[(n - 1) / 2]) * 2), wind_speed_10m: Array.from({ length: 24 }, (_, h) => 12 + h + (a - lat[(n - 1) / 2]) * 4), wind_direction_10m: Array.from({ length: 24 }, (_, h) => 270 + 25 * Math.sin(lon[i] * 1.3 + h / 3)) } }));
+  const flat = (v: number) => Array<number>(24).fill(v), all = lat.map((a, i) => ({ hourly: { time: Array.from({ length: 24 }, (_, h) => start + h * 3600), precipitation: Array.from({ length: 24 }, (_, h) => { const x = lon[(n - 1) / 2] - 4 + h * 0.6, y = lat[(n - 1) / 2] + 0.4; return +(14 * Math.exp(-(((lon[i] - x) / 0.75) ** 2) - ((a - y) / 0.9) ** 2)).toFixed(1); }), temperature_2m: Array.from({ length: 24 }, (_, h) => 24 + 6 * Math.sin(h / 4) + (lon[i] - lon[(n - 1) / 2]) * 2), wind_speed_10m: Array.from({ length: 24 }, (_, h) => 12 + h + (a - lat[(n - 1) / 2]) * 4), wind_direction_10m: Array.from({ length: 24 }, (_, h) => 270 + 25 * Math.sin(lon[i] * 1.3 + h / 3)) } }));
+  // Un solo punto: el lugar elegido
+  return n === 1 ? { utc_offset_seconds: -10800, hourly: { ...all[0].hourly, precipitation_probability: flat(40), apparent_temperature: flat(26), relative_humidity_2m: flat(Math.round(Math.abs(lat[0]))), wind_gusts_10m: flat(50) } } : all;
 };
 // La misma jornada para todas, cada ciudad 4° más fría que la anterior; la última, con otra hora local
 const comparison = (url: string) => {
@@ -138,6 +140,81 @@ test('el mapa muestra viento en movimiento y temperatura', async ({ page }) => {
   if (process.env.SHOTS) for (const n of ['Viento', 'Temperatura']) { await group.getByRole('button', { name: n }).click(); await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOTS}/mapa-${n}.png` }); }
   await group.getByRole('button', { name: 'Temperatura' }).click();
   await expect(page.getByTestId('map-value')).toHaveText('24°');
+});
+
+test('en el mapa usa la ubicación del dispositivo, busca lugares y toca puntos', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: -33.0312, longitude: -68.8791, accuracy: 18 });
+  const grids: string[] = []; page.on('request', (r) => { if (r.url().includes('forecast_hours') && /latitude=[^&]*(,|%2C)/.test(r.url())) grids.push(r.url()); });
+  for (const [w, h] of [[320, 568], [390, 844], [1440, 900]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/'); await page.evaluate(() => localStorage.clear()); await page.reload();
+    if (w < 700) await page.getByRole('navigation').getByRole('button', { name: 'Mapa' }).click(); else await page.getByRole('heading', { name: 'Mapa del tiempo' }).scrollIntoViewIfNeeded();
+    const card = page.getByRole('region', { name: 'Datos del lugar elegido' });
+    await expect(card.getByRole('heading', { name: 'Mendoza' })).toBeVisible();
+    await expect(page.getByTestId('map-value')).toBeVisible();
+    await page.waitForTimeout(500);
+    const before = grids.length;
+    await page.getByRole('button', { name: 'Ir a mi ubicación' }).click();
+    await expect(card.getByRole('heading', { name: 'Mi ubicación' })).toBeVisible();
+    await expect(card.getByText('Precisión de 18 m')).toBeVisible();
+    await expect(page.locator('.me-pin')).toBeVisible();
+    await page.waitForTimeout(1900);
+    expect(grids.length).toBe(before); // está cerca: no vuelve a pedir toda la zona
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ubicacion${w}.png` });
+    await page.locator('.maplibregl-canvas').click({ position: { x: 60, y: 260 } });
+    await expect(card.getByRole('heading', { name: 'Punto elegido' })).toBeVisible();
+    await page.getByRole('button', { name: /Buscar un lugar en el mapa/ }).click();
+    await page.getByLabel('Nombre del lugar').fill('San Raf');
+    await page.getByRole('button', { name: /San Rafael/ }).click();
+    await expect(card.getByRole('heading', { name: 'San Rafael' })).toBeVisible();
+    await card.getByRole('button', { name: 'Volver a Mendoza' }).click();
+    await expect(card.getByRole('heading', { name: 'Mendoza' })).toBeVisible();
+    await page.getByRole('button', { name: 'Ir a mi ubicación' }).click();
+    await card.getByRole('button', { name: 'Usar en toda la app' }).click();
+    await expect(card.getByRole('button', { name: 'Usar en toda la app' })).toHaveCount(0);
+    if (w < 700) await page.getByRole('navigation').getByRole('button', { name: 'Hoy' }).click();
+    await expect(page.locator('h1')).toHaveText('Mi ubicación');
+  }
+});
+
+test('amplía el mapa, regula la velocidad y mueve la barra a mano', async ({ page }) => {
+  const hourNow = async () => Number(await page.getByLabel('Hora del mapa').inputValue());
+  for (const [w, h] of [[320, 568], [390, 844], [844, 390], [1440, 900]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/');
+    if (w < 700) await page.getByRole('navigation').getByRole('button', { name: 'Mapa' }).click(); else await page.getByRole('heading', { name: 'Mapa del tiempo' }).scrollIntoViewIfNeeded();
+    await expect(page.getByTestId('map-time')).toBeVisible();
+    await page.getByRole('button', { name: 'Ver en pantalla completa' }).click();
+    await page.waitForTimeout(500);
+    const box = (await page.locator('.maplibregl-canvas').boundingBox())!;
+    expect(box.width).toBe(w); expect(box.height).toBeGreaterThan(h * 0.38);
+    const bar = (await page.getByLabel('Hora del mapa').boundingBox())!;
+    expect(bar.y + bar.height).toBeLessThanOrEqual(h);
+    // Arrastrar con el dedo o el mouse, también mientras avanza
+    await page.getByRole('button', { name: 'Ver las próximas horas' }).click();
+    await page.mouse.move(bar.x + bar.width * 0.2, bar.y + bar.height / 2); await page.mouse.down(); await page.mouse.move(bar.x + bar.width * 0.5, bar.y + bar.height / 2, { steps: 4 });
+    const a = await hourNow(); await page.waitForTimeout(300); expect(await hourNow()).toBe(a); expect(Math.abs(a - 11.5)).toBeLessThan(1);
+    await page.mouse.up(); await page.waitForTimeout(400); expect(await hourNow()).toBeGreaterThan(a);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/completo${w}.png` });
+    await page.getByRole('button', { name: 'Pausar' }).click();
+    if (w === 390) await page.goBack(); else if (w === 1440) await page.keyboard.press('Escape'); else await page.getByRole('button', { name: 'Salir de pantalla completa' }).click();
+    await expect(page.getByRole('button', { name: 'Ver en pantalla completa' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Datos del lugar elegido' })).toBeVisible();
+  }
+  const run = async (speed: string) => { await page.getByRole('button', { name: speed, exact: true }).click(); await page.getByLabel('Hora del mapa').fill('0'); await page.getByRole('button', { name: 'Ver las próximas horas' }).click(); await page.waitForTimeout(1500); await page.getByRole('button', { name: 'Pausar' }).click(); return hourNow(); };
+  const slow = await run('Velocidad 0,5'), fast = await run('Velocidad 2');
+  expect(fast / slow).toBeGreaterThan(2.5);
+});
+
+test('si la ubicación está bloqueada, explica qué hacer', async ({ page }) => {
+  await page.addInitScript(() => { navigator.geolocation.getCurrentPosition = (_, fail) => fail?.({ code: 1, PERMISSION_DENIED: 1 } as GeolocationPositionError); });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('button', { name: 'Mapa' }).click();
+  await page.getByRole('button', { name: 'Ir a mi ubicación' }).click();
+  await expect(page.getByRole('alert')).toContainText('La ubicación está bloqueada');
 });
 
 test('sin servidor de avisos, no muestra la campana', async ({ page }) => {
