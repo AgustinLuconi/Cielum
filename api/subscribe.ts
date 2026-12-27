@@ -1,3 +1,4 @@
+import { listText } from '../src/lib/alerts.js';
 import { database, pushKeys } from '../server/db.js';
 import { sender } from '../server/push.js';
 import { parse, remove, save, validEndpoint } from '../server/subscriptions.js';
@@ -10,10 +11,10 @@ export async function POST(request: Request) {
   const data = parse(await body(request));
   if (!data) return bad();
   try {
-    const sql = await database(), place = data.city.name === 'Mi ubicación' ? 'tu zona' : data.city.name;
-    await save(sql, data);
+    const sql = await database(), fresh = await save(sql, data);
+    if (!fresh) return Response.json({ ok: true }); // solo cambió los lugares: no hace falta otro aviso de prueba
     // Un aviso de prueba, para confirmar que llegan
-    const result = await sender(await pushKeys(sql))(data.target, { title: 'Avisos activados', body: `Te vamos a avisar si se espera tormenta, granizo, ráfagas fuertes o Zonda en ${place}.`, tag: 'activados' });
+    const result = await sender(await pushKeys(sql))(data.target, { title: 'Avisos activados', body: `Te vamos a avisar si se espera tormenta, granizo, ráfagas fuertes${data.frost ? ', Zonda o helada' : ' o Zonda'} en ${listText(data.cities.map((c) => (c.name === 'Mi ubicación' ? 'tu zona' : c.name)))}.`, tag: 'activados' });
     if (result === 'ok') return Response.json({ ok: true });
     await remove(sql, data.target.endpoint);
     return Response.json({ error: 'No se pudo enviar el aviso de prueba' }, { status: 502 });

@@ -19,23 +19,43 @@ export function median(v: number[]) { const s = v.toSorted((a, b) => a - b), m =
 export const middle = (base: Num[], others: (Num[] | undefined)[]): Num[] => base.map((b, i) => { const o = others.map((x) => x?.[i]).filter(has), v = o.length < 3 && has(b) ? [b, ...o] : o; return v.length ? median(v) : null; });
 const members = (key: string, models: Hourly) => IDS.map((m) => models[`${key}_${m}`]);
 
+const WET = 0.2; // mm en una hora: menos que eso casi no se nota
+/**
+ * Probabilidad de lluvia: mitad la del pronóstico de base y mitad cuántos modelos ven lluvia a esa hora.
+ * Si un modelo la pone una hora antes o después cuenta la mitad, porque el horario exacto es lo más difícil de acertar.
+ */
+export function rainChance(base: Num[], rain: (Num[] | undefined)[]): Num[] {
+  return base.map((b, i) => {
+    const votes = rain.flatMap((r) => { if (!has(r?.[i])) return []; const wet = (j: number) => (r[j] ?? 0) >= WET; return [wet(i) ? 1 : wet(i - 1) || wet(i + 1) ? 0.5 : 0]; });
+    if (votes.length < 3) return b;
+    const share = (100 * votes.reduce<number>((a, v) => a + v, 0)) / votes.length;
+    return Math.round(has(b) ? (b + share) / 2 : share);
+  });
+}
+
 export function blend<T extends object>(base: T, models: Hourly | null, keys: readonly string[] = BLENDED): T {
   if (!models) return base;
   const b = base as Hourly, out: Hourly = { ...b };
   for (const k of keys) if (b[k]) out[k] = middle(b[k], members(k, models));
+  if (b.precipitation_probability) out.precipitation_probability = rainChance(b.precipitation_probability, members('precipitation', models));
   if (out.wind_gusts_10m && out.wind_speed_10m) out.wind_gusts_10m = out.wind_gusts_10m.map((g, i) => { const w = out.wind_speed_10m[i]; return has(g) && has(w) ? Math.max(g, w) : g; });
   return { ...base, ...out };
 }
 
 export async function fetchModels(query: string, keys: readonly string[], signal?: AbortSignal): Promise<Hourly | null> {
   // Es una mejora: si falla, la app sigue con el pronóstico de base
-  return json<{ hourly: Hourly }>(`https://api.open-meteo.com/v1/forecast?${query}&hourly=${keys}&models=${IDS}`, signal).then((r) => r.hourly, () => null);
+  return fetchModelsFor(query, keys, signal).then((r) => r?.[0] ?? null);
+}
+/** Lo mismo para varias ciudades en un solo pedido */
+export async function fetchModelsFor(query: string, keys: readonly string[], signal?: AbortSignal): Promise<Hourly[] | null> {
+  type R = { hourly: Hourly };
+  return json<R | R[]>(`https://api.open-meteo.com/v1/forecast?${query}&hourly=${keys}&models=${IDS}`, signal).then((r) => [r].flat().map((x) => x.hourly), () => null);
 }
 
 /** Máximas y mínimas a partir de las horas ya combinadas, para que coincidan con la curva */
 export function withDaily(f: Forecast): Forecast {
-  const day = (key: 'temperature_2m' | 'wind_speed_10m', pick: (...v: number[]) => number, old: Num[]) => f.daily.time.map((d, i) => { const v = f.hourly[key].filter((x, j) => f.hourly.time[j].startsWith(d) && has(x)) as number[]; return v.length >= 23 ? pick(...v) : old[i]; });
-  return { ...f, daily: { ...f.daily, temperature_2m_max: day('temperature_2m', Math.max, f.daily.temperature_2m_max), temperature_2m_min: day('temperature_2m', Math.min, f.daily.temperature_2m_min), wind_speed_10m_max: day('wind_speed_10m', Math.max, f.daily.wind_speed_10m_max) } };
+  const day = (key: 'temperature_2m' | 'wind_speed_10m' | 'precipitation_probability', pick: (...v: number[]) => number, old: Num[]) => f.daily.time.map((d, i) => { const v = f.hourly[key].filter((x, j) => f.hourly.time[j].startsWith(d) && has(x)) as number[]; return v.length >= 23 ? pick(...v) : old[i]; });
+  return { ...f, daily: { ...f.daily, temperature_2m_max: day('temperature_2m', Math.max, f.daily.temperature_2m_max), temperature_2m_min: day('temperature_2m', Math.min, f.daily.temperature_2m_min), wind_speed_10m_max: day('wind_speed_10m', Math.max, f.daily.wind_speed_10m_max), precipitation_probability_max: day('precipitation_probability', Math.max, f.daily.precipitation_probability_max) } };
 }
 
 export function combine(f: Forecast, models: Hourly | null): Forecast {
@@ -44,6 +64,12 @@ export function combine(f: Forecast, models: Hourly | null): Forecast {
   if (!on.some(Boolean)) return f;
   const fill = (v: Num[] | undefined) => v ?? f.hourly.time.map(() => null);
   return withDaily({ ...f, hourly: blend(f.hourly, models), members: { names: keep(IDS.map((m) => MODELS[m])), temp: keep(temp).map(fill), rain: keep(rain).map(fill) } });
+}
+
+/** Milímetros del día según el modelo que menos y el que más lluvia prevé */
+export function rainRange(f: Forecast, date: string): [number, number] | null {
+  const at = f.hourly.time.flatMap((t, i) => (t.startsWith(date) ? [i] : [])), totals = (f.members?.rain ?? []).flatMap((r) => { const v = at.map((i) => r[i]).filter(has); return v.length >= 23 ? [v.reduce((a, x) => a + x, 0)] : []; });
+  return totals.length < 3 ? null : [Math.min(...totals), Math.max(...totals)];
 }
 
 /** Temperatura de ahora en varias ciudades, combinada */

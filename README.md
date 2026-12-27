@@ -43,13 +43,14 @@ Las tablas y las claves para firmar los avisos se crean solas. El plan gratis de
 
 ## Avisos al celular
 
-`vercel.json` llama a `/api/check` una vez por hora. Por cada ciudad con dispositivos suscriptos mira el pronóstico y avisa, una sola vez por episodio:
+`vercel.json` llama a `/api/check` una vez por hora. Por cada lugar elegido (hasta 10 por dispositivo) mira el pronóstico y avisa, una sola vez por episodio. Si coincide en varios lugares, llega un solo aviso:
 
 - Tormenta o granizo, y ráfagas de 70 km/h o más: hasta 12 horas antes.
 - Zonda: hasta 24 horas antes.
+- Helada (2 °C o menos a 2 m; se puede apagar): hasta 16 horas antes, con la mínima y la hora.
 - De 23 a 7 h, solo lo que empieza en menos de 3 horas.
 
-Se guardan la ciudad (con 1 km de precisión) y los datos de suscripción del navegador. Se borran al desactivar los avisos.
+Se guardan los lugares elegidos y su nombre (con 1 km de precisión) y los datos de suscripción del navegador. Se borran al desactivar los avisos.
 
 Si en el historial de Schedules aparecen errores 502, Open-Meteo no respondió para alguna ciudad: puede pasar porque el límite gratuito es por dirección y Vercel la comparte. Se reintenta a la hora siguiente.
 

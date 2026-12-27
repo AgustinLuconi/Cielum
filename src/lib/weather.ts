@@ -1,4 +1,4 @@
-import { BLENDED, combine, fetchModels, kilometers, type Members } from './blend.js';
+import { blend, BLENDED, combine, fetchModels, fetchModelsFor, kilometers, type Members } from './blend.js';
 
 export const HOURLY = ['temperature_2m', 'relative_humidity_2m', 'dew_point_2m', 'apparent_temperature', 'precipitation_probability', 'precipitation', 'snowfall', 'weather_code', 'pressure_msl', 'cloud_cover', 'visibility', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'uv_index'] as const;
 export const DAILY = ['weather_code', 'temperature_2m_max', 'temperature_2m_min', 'uv_index_max', 'precipitation_sum', 'precipitation_probability_max', 'wind_speed_10m_max'] as const;
@@ -48,10 +48,20 @@ export interface Compared {
 }
 /** El día de hoy de varias ciudades, cada una en su hora local */
 export async function fetchComparison(cities: City[], signal?: AbortSignal): Promise<Compared[]> {
-  const r = await json<Compared | Compared[]>(`https://api.open-meteo.com/v1/forecast?latitude=${cities.map((c) => c.lat)}&longitude=${cities.map((c) => c.lon)}&timezone=auto&forecast_days=1&current=temperature_2m&hourly=${COMPARED}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,uv_index_max`, signal);
+  const where = `latitude=${cities.map((c) => c.lat)}&longitude=${cities.map((c) => c.lon)}&timezone=auto&forecast_days=1`;
+  const [r, models] = await Promise.all([
+    json<Compared | Compared[]>(`https://api.open-meteo.com/v1/forecast?${where}&current=temperature_2m&hourly=${COMPARED}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,uv_index_max`, signal),
+    fetchModelsFor(where, ['temperature_2m', 'wind_speed_10m', 'precipitation'], signal),
+  ]);
   const list = [r].flat();
   if (list.length !== cities.length) throw new Error('Comparación incompleta');
-  return list;
+  // Los mismos valores combinados que muestra la pantalla principal
+  return list.map((c, i) => {
+    const m = models?.[i]; if (!m) return c;
+    const hourly = blend(c.hourly, m, ['temperature_2m', 'wind_speed_10m']), top = (k: (typeof COMPARED)[number], pick = Math.max) => { const v = hourly[k].filter(has); return [v.length ? pick(...v) : null]; };
+    return { ...c, hourly, current: { ...c.current, temperature_2m: hourly.temperature_2m[hourly.time.findIndex((t) => t.slice(0, 13) === c.current.time.slice(0, 13))] ?? c.current.temperature_2m },
+      daily: { ...c.daily, temperature_2m_max: top('temperature_2m'), temperature_2m_min: top('temperature_2m', Math.min), precipitation_probability_max: top('precipitation_probability'), wind_speed_10m_max: top('wind_speed_10m') } };
+  });
 }
 
 interface Hit { name: string; admin1?: string; admin2?: string; country?: string; latitude: number; longitude: number; population?: number }
@@ -136,6 +146,5 @@ export function warning({ hourly: h }: Forecast, now: string, speedText = (v: Nu
   if ((i = find('weather_code', (c) => c === 95)) >= 0) return `Posible tormenta ${when(i)}`;
   if ((i = find('wind_gusts_10m', (g) => g >= 70)) >= 0) return `Ráfagas de ${speedText(h.wind_gusts_10m[i])} ${when(i)}`;
   if ((i = find('temperature_2m', (t) => t >= 38)) >= 0) return `Calor extremo ${when(i)}`;
-  if ((i = find('temperature_2m', (t) => t <= 0)) >= 0) return `Posible helada ${when(i)}`;
   return '';
 }

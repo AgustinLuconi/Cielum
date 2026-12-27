@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as webpush from 'web-push';
 import { sampleWeather } from '../src/lib/sample';
-import { notices } from '../src/lib/alerts';
+import { notices, summary } from '../src/lib/alerts';
 import { check } from './check';
 import { nearest } from './observation';
 import { createTables, pushKeys, type Sql } from './db';
@@ -17,7 +17,7 @@ describe('qué se avisa', () => {
   it('la tormenta de las 20 h se avisa desde las 8, no antes', () => {
     expect(kinds(0, 7)).toEqual([]);
     expect(kinds(0, 8)).toEqual(['granizo']);
-    expect(notices(f, city, at(0, 13))[0].body).toBe('Mendoza: hoy a las 20\u00a0h. Guardá el auto y evitá salir.');
+    expect(summary(notices(f, city, at(0, 13))).body).toBe('Mendoza: hoy a las 20\u00a0h. Guardá el auto y evitá salir.');
   });
   it('el Zonda se avisa el día antes, pero no de madrugada', () => {
     expect(kinds(1, 12)).toEqual([]);
@@ -30,7 +30,14 @@ describe('qué se avisa', () => {
 
 describe('suscripciones', () => {
   const ok = { subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/a', keys: { p256dh: 'x', auth: 'y' } }, city: { name: 'Mi ubicación', lat: -32.88954, lon: -68.84512 } };
-  it('guarda la ubicación aproximada', () => expect(parse(ok)!.city).toEqual({ name: 'Mi ubicación', lat: -32.89, lon: -68.85 }));
+  it('guarda la ubicación aproximada', () => expect(parse(ok)).toMatchObject({ cities: [{ name: 'Mi ubicación', lat: -32.89, lon: -68.85 }], frost: true }));
+  it('acepta varios lugares, sin repetir, hasta diez', () => {
+    const many = (n: number) => ({ subscription: ok.subscription, frost: false, cities: Array.from({ length: n }, (_, i) => ({ name: `L${i}`, lat: -30 - i, lon: -68 })) });
+    expect(parse(many(10))).toMatchObject({ frost: false }); expect(parse(many(10))!.cities).toHaveLength(10);
+    expect(parse(many(11))).toBeNull(); expect(parse(many(0))).toBeNull();
+    expect(parse({ subscription: ok.subscription, cities: [ok.city, { ...ok.city, name: 'Casa', lat: -32.8896 }] })!.cities).toHaveLength(1);
+    expect(parse({ subscription: ok.subscription, cities: [null] })).toBeNull(); expect(parse({ ...many(1), frost: 'no' })).toBeNull();
+  });
   it('rechaza datos inválidos y direcciones ajenas', () => {
     for (const endpoint of ['http://fcm.googleapis.com/a', 'https://localhost/a', 'https://fcm.googleapis.com.malo.com/a', 'https://malofcm.googleapis.com.ar/a', 'https://fcm.googleapis.com:8080/a', 'nada', 5]) expect(parse({ ...ok, subscription: { ...ok.subscription, endpoint } })).toBeNull();
     for (const endpoint of ['https://updates.push.services.mozilla.com/a', 'https://web.push.apple.com/a', 'https://db5p.notify.windows.com/a']) expect(parse({ ...ok, subscription: { ...ok.subscription, endpoint } })).not.toBeNull();
@@ -42,7 +49,7 @@ describe('suscripciones', () => {
 describe('revisión, contra un Postgres real', () => {
   let sql: Sql, log: [string, Message][];
   const send: Send = async (to, m) => { log.push([to.endpoint, m]); return 'ok'; };
-  const add = (endpoint: string, c = city) => save(sql, { target: { endpoint, p256dh: 'p', auth: 'a' }, city: c });
+  const add = (endpoint: string, c = city, ...more: typeof city[]) => save(sql, { target: { endpoint, p256dh: 'p', auth: 'a' }, cities: [c, ...more], frost: true });
   const run = (s: Send, day: number, hour: number) => check(sql, s, async () => f, at(day, hour));
   beforeEach(async () => { const db = new PGlite(); sql = async (s, ...v) => (await db.sql(s, ...v)).rows as never; await createTables(sql); await createTables(sql); log = []; });
 
@@ -78,6 +85,38 @@ describe('revisión, contra un Postgres real', () => {
     const mild = { ...f, hourly: { ...f.hourly, weather_code: f.hourly.weather_code.map((c) => (c === 96 ? 95 : c)) } };
     await check(sql, send, async () => mild, at(0, 14));
     expect(log).toHaveLength(1);
+  });
+  it('junta en un aviso el mismo episodio de varios lugares, con el nombre que puso cada uno', async () => {
+    const casa = { name: 'Casa', lat: -32.95, lon: -68.8 }, finca = { name: 'Finca', lat: -33.77, lon: -69.04 };
+    expect(await add('a', casa, finca)).toBe(true); await add('b', { ...casa, name: 'Trabajo' });
+    expect(await run(send, 0, 13)).toMatchObject({ cities: 2, sent: 2 });
+    const body = (e: string) => log.filter(([x]) => x === e).map(([, m]) => m.body);
+    expect(body('a')).toEqual(['Casa y Finca: hoy a las 20\u00a0h. Guardá el auto y evitá salir.']);
+    expect(body('b')[0]).toContain('Trabajo: hoy');
+    // Al sumar un lugar solo avisa por el nuevo; al quitarlo, no queda nada guardado
+    expect(await add('a', casa, finca, city)).toBe(false); await run(send, 0, 14);
+    expect(body('a').slice(1)).toEqual(['Mendoza: hoy a las 20\u00a0h. Guardá el auto y evitá salir.']);
+    await add('a', finca);
+    expect((await sql`select city from places where endpoint = 'a'`)).toEqual([{ city: 'Finca' }]);
+    expect(await sql`select key from sent where endpoint = 'a'`).toHaveLength(1);
+  });
+  it('si las horas no coinciden las separa por lugar', () => {
+    const n = notices(f, city, at(0, 13))[0];
+    expect(summary([n, { ...n, place: 'Finca', when: 'hoy a las 22 h' }]).body).toMatch(/^Mendoza: hoy a las 20\sh\. Finca: hoy a las 22 h\. Guardá/);
+  });
+  it('mantiene los avisos activados antes de poder elegir varios lugares', async () => {
+    await sql`insert into subscriptions (endpoint, p256dh, auth, city, lat, lon) values ('viejo', 'p', 'a', 'Mendoza', -32.89, -68.83)`;
+    await createTables(sql);
+    expect(await run(send, 0, 13)).toMatchObject({ cities: 1, sent: 1 });
+  });
+  it('la helada se avisa a la tarde con la mínima, una vez, y solo a quien la quiere', async () => {
+    const cold = { ...f, hourly: { ...f.hourly, weather_code: f.hourly.weather_code.map(() => 0), wind_gusts_10m: f.hourly.wind_gusts_10m.map(() => 10), temperature_2m: f.hourly.time.map((t) => { const h = Number(t.slice(11, 13)); return h === 6 ? -4 : h >= 4 && h <= 7 ? 1 : 15; }) } };
+    const go = (d: number, h: number) => check(sql, send, async () => cold, at(d, h));
+    await add('a'); await save(sql, { target: { endpoint: 'b', p256dh: 'p', auth: 'a' }, cities: [city], frost: false });
+    await go(0, 10); expect(log).toHaveLength(0);
+    await go(0, 14); await go(0, 20); await go(1, 4);
+    expect(log.map(([e, m]) => [e, m.title, m.body])).toEqual([['a', 'Helada fuerte', 'Mendoza: mínima de -4° mañana a las 6\u00a0h. Cubrí las plantas y protegé los caños.']]);
+    await go(1, 14); expect(log).toHaveLength(2);
   });
   it('crea las claves una sola vez y sirven para cifrar un aviso', async () => {
     const [a, b] = await Promise.all([pushKeys(sql), pushKeys(sql)]);

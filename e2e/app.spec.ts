@@ -283,7 +283,7 @@ test('sin servidor de avisos, no muestra la campana', async ({ page }) => {
 });
 
 test('activa, cambia de ciudad y desactiva los avisos', async ({ page, context }) => {
-  const calls: { method: string; body: { city?: { name: string }; endpoint?: string } }[] = [];
+  const calls: { method: string; body: { cities?: { name: string }[]; frost?: boolean; endpoint?: string } }[] = [];
   await context.route('**/api/key', (r) => r.fulfill({ json: { key: 'clave' } }));
   await context.route('**/api/subscribe', (r) => { calls.push({ method: r.request().method(), body: r.request().postDataJSON() }); return r.fulfill({ json: { ok: true } }); });
   // El navegador de pruebas no llega al servicio de avisos de Google: se simula esa parte
@@ -301,20 +301,28 @@ test('activa, cambia de ciudad y desactiva los avisos', async ({ page, context }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   await page.getByRole('button', { name: 'Activar avisos' }).click();
   if (process.env.SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.SHOTS}/avisos.png` }); }
-  await page.getByRole('button', { name: 'Activar para Mendoza' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Activar avisos' }).click();
   await expect(page.getByText('Activos para Mendoza')).toBeVisible();
   await page.getByRole('button', { name: 'Cerrar' }).click();
   await page.getByRole('button', { name: 'Lugares' }).click();
+  await dialog.getByRole('button', { name: 'Guardar Mendoza' }).click();
   await page.getByLabel('Buscar otra ciudad').fill('San Raf');
   await page.getByRole('button', { name: /San Rafael/ }).click();
   await page.reload();
   await page.getByRole('button', { name: 'Avisos activados' }).click();
-  if (process.env.SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.SHOTS}/avisos2.png` }); }
-  await page.getByRole('button', { name: 'Cambiar a San Rafael' }).click();
-  await expect(page.getByText('Activos para San Rafael')).toBeVisible();
-  await page.getByRole('button', { name: 'Desactivar avisos' }).click();
-  await expect(page.getByRole('button', { name: 'Activar para San Rafael' })).toBeVisible();
-  expect(calls.map((c) => `${c.method} ${c.body.city?.name ?? c.body.endpoint}`)).toEqual(['POST Mendoza', 'POST San Rafael', 'DELETE https://fcm.googleapis.com/fcm/send/x']);
+  await expect(dialog.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
+  await dialog.getByLabel('San Rafael').check();
+  await dialog.getByLabel(/puede helar/).uncheck();
+  if (process.env.SHOTS) { await page.waitForTimeout(500); await page.setViewportSize({ width: 320, height: 760 }); await page.screenshot({ path: `${process.env.SHOTS}/avisos2.png` }); }
+  await dialog.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page.getByText('Activos en 2 lugares')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
+  await dialog.getByLabel('Mendoza').uncheck(); await dialog.getByLabel('San Rafael').uncheck();
+  await expect(dialog.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Desactivar avisos' }).click();
+  await expect(dialog.getByRole('button', { name: 'Activar avisos' })).toBeVisible();
+  expect(calls.map((c) => `${c.method} ${c.body.cities?.map((x) => x.name).join('+') ?? c.body.endpoint} ${c.body.frost ?? ''}`)).toEqual(['POST Mendoza true', 'POST San Rafael+Mendoza false', 'DELETE https://fcm.googleapis.com/fcm/send/x ']);
 });
 
 test('muestra el aviso que llega con la app instalada', async ({ page, context, baseURL }) => {
@@ -446,4 +454,16 @@ test('encuentra San Carlos de Mendoza entre cien, con provincia y con más resul
   for (const text of ['San Carlos, mendoza', 'san carlos Mendoza']) { await box.fill(text); await expect(found).toHaveCount(1); }
   await found.click();
   await expect(page.locator('h1')).toHaveText('San Carlos');
+});
+
+test('muestra la helada en la portada y en los datos', async ({ page, context }) => {
+  const cold = sampleWeather().forecast;
+  cold.hourly.temperature_2m = cold.hourly.time.map((t) => (Number(t.slice(11, 13)) === 6 ? -2 : Number(t.slice(11, 13)) < 9 ? 1 : 12));
+  await context.route(/api\.open-meteo\.com.*forecast_days=10/, (r) => (r.request().url().includes('models=') ? r.fulfill({ status: 400, json: {}, headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ json: cold, headers: { 'access-control-allow-origin': '*' } })));
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.goto('/');
+  await expect(page.getByText(/Posible helada: [-−]2° (hoy|mañana) a las 6/)).toBeVisible();
+  await page.getByRole('navigation').getByRole('button', { name: 'Datos' }).click();
+  await expect(page.getByRole('heading', { name: 'Posible helada' })).toBeVisible();
+  if (process.env.SHOTS) { await page.getByRole('heading', { name: 'Posible helada' }).scrollIntoViewIfNeeded(); await page.waitForTimeout(700); await page.screenshot({ path: `${process.env.SHOTS}/helada.png` }); }
 });

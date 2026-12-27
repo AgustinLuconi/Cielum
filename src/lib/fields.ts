@@ -53,7 +53,7 @@ export type Spot = { offset: number; times: number[] } & Record<(typeof POINT)[n
 /** Pronóstico de un punto exacto, sin promediar con los de alrededor */
 export async function fetchSpot({ lat, lon }: City, signal?: AbortSignal): Promise<Spot> {
   const where = `latitude=${lat}&longitude=${lon}&forecast_hours=${HOURS}&timeformat=unixtime&timezone=auto`;
-  const [r, models] = await Promise.all([json<{ utc_offset_seconds: number; hourly: { time: number[] } & Record<(typeof POINT)[number], Num[]> }>(`https://api.open-meteo.com/v1/forecast?${where}&hourly=${POINT}`, signal), fetchModels(where, BLENDED, signal)]);
+  const [r, models] = await Promise.all([json<{ utc_offset_seconds: number; hourly: { time: number[] } & Record<(typeof POINT)[number], Num[]> }>(`https://api.open-meteo.com/v1/forecast?${where}&hourly=${POINT}`, signal), fetchModels(where, [...BLENDED, 'precipitation'], signal)]);
   const { time, ...values } = blend(r.hourly, models);
   return { offset: r.utc_offset_seconds, times: time, ...values };
 }
