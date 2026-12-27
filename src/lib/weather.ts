@@ -1,4 +1,4 @@
-import { BLENDED, combine, fetchModels, type Members } from './blend.js';
+import { BLENDED, combine, fetchModels, kilometers, type Members } from './blend.js';
 
 export const HOURLY = ['temperature_2m', 'relative_humidity_2m', 'dew_point_2m', 'apparent_temperature', 'precipitation_probability', 'precipitation', 'snowfall', 'weather_code', 'pressure_msl', 'cloud_cover', 'visibility', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'uv_index'] as const;
 export const DAILY = ['weather_code', 'temperature_2m_max', 'temperature_2m_min', 'uv_index_max', 'precipitation_sum', 'precipitation_probability_max', 'wind_speed_10m_max'] as const;
@@ -54,10 +54,43 @@ export async function fetchComparison(cities: City[], signal?: AbortSignal): Pro
   return list;
 }
 
-export async function searchCities(q: string, signal?: AbortSignal): Promise<Place[]> {
-  interface Hit { name: string; admin1?: string; country?: string; latitude: number; longitude: number }
-  const { results = [] } = await json<{ results?: Hit[] }>(`https://geocoding-api.open-meteo.com/v1/search?count=8&language=es&name=${encodeURIComponent(q)}`, signal);
-  return results.map((c) => ({ name: c.name, lat: c.latitude, lon: c.longitude, region: [c.admin1, c.country].filter(Boolean).join(', ') }));
+interface Hit { name: string; admin1?: string; admin2?: string; country?: string; latitude: number; longitude: number; population?: number }
+/** Sin acentos ni mayúsculas, para comparar nombres */
+export const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const regionOf = (h: Hit) => [h.admin2, h.admin1, h.country].filter((x, i, all): x is string => !!x && x !== h.name && all.indexOf(x) === i).join(', ');
+
+/** Ordena por parecido del nombre, población y cercanía al lugar que se está viendo */
+export function rankPlaces(hits: Hit[], q: string, near?: City): Place[] {
+  const wanted = plain(q);
+  const score = (h: Hit) => {
+    const name = plain(h.name), km = near ? kilometers(near, { lat: h.latitude, lon: h.longitude }) : Infinity;
+    return (name === wanted ? 3 : name.startsWith(wanted) ? 1.5 : 0) + Math.log10((h.population ?? 0) + 100) + 2.5 * Math.exp(-km / 600);
+  };
+  const out: Place[] = [];
+  for (const h of hits.map((x) => ({ x, s: score(x) })).toSorted((a, b) => b.s - a.s).map((y) => y.x)) {
+    const p = { name: h.name, lat: h.latitude, lon: h.longitude, region: regionOf(h) };
+    // La base a veces repite un mismo pueblo con pocas cuadras de diferencia
+    if (!out.some((o) => o.name === p.name && kilometers(o, p) < 8)) out.push(p);
+  }
+  return out;
+}
+
+/** Busca en todo el mundo. Acepta «San Carlos», «San Carlos, Mendoza» y «San Carlos Mendoza». */
+export async function searchCities(q: string, near?: City, signal?: AbortSignal): Promise<Place[]> {
+  const find = async (name: string, region = '') => {
+    if (name.trim().length < 2) return [];
+    const { results = [] } = await json<{ results?: Hit[] }>(`https://geocoding-api.open-meteo.com/v1/search?count=100&language=es&name=${encodeURIComponent(name.trim())}`, signal);
+    const parts = plain(region).split(' ').filter(Boolean);
+    return rankPlaces(results.filter((h) => { const where = plain([h.admin1, h.admin2, h.country].join(' ')); return parts.every((p) => where.includes(p)); }), name, near);
+  };
+  const comma = q.indexOf(',');
+  if (comma > 0) return find(q.slice(0, comma), q.slice(comma + 1));
+  const all = await find(q);
+  if (all.length) return all;
+  // Sin coma: probar si las últimas palabras son la provincia o el país
+  const words = q.split(/\s+/);
+  for (let i = words.length - 1; i > 0 && i >= words.length - 3; i--) { const some = await find(words.slice(0, i).join(' '), words.slice(i).join(' ')); if (some.length) return some; }
+  return [];
 }
 
 const WMO: Record<number, string> = { 0: 'Despejado', 1: 'Casi despejado', 2: 'Parcialmente nublado', 3: 'Nublado', 45: 'Niebla', 48: 'Niebla con escarcha', 51: 'Llovizna leve', 53: 'Llovizna', 55: 'Llovizna intensa', 56: 'Llovizna helada', 57: 'Llovizna helada', 61: 'Lluvia leve', 63: 'Lluvia', 65: 'Lluvia fuerte', 66: 'Lluvia helada', 67: 'Lluvia helada', 71: 'Nevada leve', 73: 'Nevada', 75: 'Nevada fuerte', 77: 'Granos de nieve', 80: 'Chaparrones leves', 81: 'Chaparrones', 82: 'Chaparrones fuertes', 85: 'Chaparrones de nieve', 86: 'Chaparrones de nieve', 95: 'Tormenta', 96: 'Tormenta con granizo', 99: 'Tormenta con granizo' };

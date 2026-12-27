@@ -426,3 +426,24 @@ test('la app abierta pasa sola a la versión nueva', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => (window as unknown as { old?: boolean }).old ?? false).catch(() => true)).toBe(false);
   await expect(page.getByTestId('temp')).toHaveText(/\d+°/);
 });
+
+test('encuentra San Carlos de Mendoza entre cien, con provincia y con más resultados', async ({ page, context }) => {
+  const many = Array.from({ length: 30 }, (_, i) => ({ name: 'San Carlos', admin1: `Región ${i}`, country: 'Filipinas', latitude: 5 + i / 2, longitude: 120, population: 90_000 }));
+  await context.route('https://geocoding-api.open-meteo.com/**', (r) => {
+    const q = new URL(r.request().url()).searchParams, results = q.get('name')!.toLowerCase() === 'san carlos' ? [...many, { name: 'San Carlos', admin1: 'Provincia de Mendoza', country: 'Argentina', latitude: -33.77, longitude: -69.04, population: 13_678 }].slice(0, Number(q.get('count'))) : [];
+    return r.fulfill({ json: { results }, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Lugares', exact: true }).click();
+  const box = page.getByRole('searchbox'), found = page.getByRole('dialog').getByRole('button', { name: /^San Carlos/ });
+  await box.fill('San Carlos');
+  await expect(found).toHaveCount(10);
+  await expect(found.first()).toContainText('Provincia de Mendoza, Argentina');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/busqueda.png` });
+  await page.getByRole('button', { name: /Ver más lugares/ }).click();
+  await expect(found).toHaveCount(31);
+  for (const text of ['San Carlos, mendoza', 'san carlos Mendoza']) { await box.fill(text); await expect(found).toHaveCount(1); }
+  await found.click();
+  await expect(page.locator('h1')).toHaveText('San Carlos');
+});

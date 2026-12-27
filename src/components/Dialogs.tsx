@@ -38,20 +38,23 @@ export function SavedList({ saved, current, temps, onPick }: { saved: SavedPlace
   );
 }
 
+const PAGE = 10;
 /** Campo de búsqueda, resultados y ubicación del dispositivo. Lo usan la app y el mapa. */
-export function PlaceSearch({ label, autoFocus, onPick }: { label: string; autoFocus?: boolean; onPick: (c: City, accuracy?: number) => void }) {
-  const [text, setText] = useState(''), [q, setQ] = useState(''), [place, setPlace] = useState('');
+export function PlaceSearch({ label, autoFocus, near, onPick }: { near: City; label: string; autoFocus?: boolean; onPick: (c: City, accuracy?: number) => void }) {
+  const [text, setText] = useState(''), [q, setQ] = useState(''), [place, setPlace] = useState(''), [shown, setShown] = useState(PAGE);
   useEffect(() => { const t = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(t); }, [text]);
-  const found = useQuery({ queryKey: ['cities', q], queryFn: ({ signal }) => searchCities(q, signal), enabled: q.length > 1, networkMode: 'always', retry: 0 });
+  const found = useQuery({ queryKey: ['cities', q, near.lat, near.lon], queryFn: ({ signal }) => searchCities(q, near, signal), enabled: q.length > 1, networkMode: 'always', retry: 0 });
   const here = () => { setPlace('Buscando tu ubicación…'); locate().then((l) => onPick(l.city, l.accuracy), (e: Error) => setPlace(e.message)); };
-  const message = place || (found.isError ? 'No se pudo buscar. Revisá tu conexión.' : found.data?.length === 0 ? 'No encontramos ese lugar. Probá con otro nombre.' : '');
+  const message = place || (found.isError ? 'No se pudo buscar. Revisá tu conexión.' : found.data?.length === 0 ? 'No encontramos ese lugar. Probá con otro nombre o tocá el punto en el mapa.' : '');
   return (
     <>
       <label htmlFor="q" className="note">{label}</label>
-      <input id="q" type="search" autoFocus={autoFocus} autoComplete="off" placeholder="Ej.: San Rafael" value={text} onChange={(e) => { setText(e.target.value); setPlace(''); }} className="mt-1 h-12 w-full rounded-lg border-[1.5px] border-[#7a8ca0] px-3.5 text-base" />
+      <input id="q" type="search" autoFocus={autoFocus} autoComplete="off" placeholder="Cualquier ciudad del mundo" value={text} onChange={(e) => { setText(e.target.value); setPlace(''); setShown(PAGE); }} className="mt-1 h-12 w-full rounded-lg border-[1.5px] border-[#7a8ca0] px-3.5 text-base" />
       <button type="button" onClick={here} className={`${row} flex items-center gap-2.5 font-bold`}><Icon name="locate" size={22} />Usar mi ubicación</button>
       <div aria-live="polite">
-        {found.data?.map((c) => <button key={`${c.lat},${c.lon}`} type="button" className={row} onClick={() => onPick({ name: c.name, lat: c.lat, lon: c.lon })}><b>{c.name}</b><span className="note block">{c.region}</span></button>)}
+        {found.data?.slice(0, shown).map((c) => <button key={`${c.lat},${c.lon}`} type="button" className={row} onClick={() => onPick({ name: c.name, lat: c.lat, lon: c.lon })}><b>{c.name}</b><span className="note block">{c.region}</span></button>)}
+        {found.data && found.data.length > shown && <button type="button" onClick={() => setShown(shown + 3 * PAGE)} className="min-h-12 w-full font-bold text-azul">Ver más lugares ({found.data.length - shown})</button>}
+        {found.data && found.data.length > 3 && !text.includes(',') && <p className="note mt-1">Para afinar, agregá la provincia o el país: «{found.data[0].name}, {found.data[0].region.split(', ').at(-1)}».</p>}
         {message && <p className="mt-3.5 text-mute">{message}</p>}
       </div>
     </>
@@ -63,7 +66,7 @@ export function SearchDialog({ saved, current, temps, onClose, onPick, onCompare
     <Dialog title="Lugares" onClose={onClose}>
       <SavedList saved={saved} current={current} temps={temps} onPick={onPick} />
       {saved.list.some((c) => !sameCity(c, current)) && <button type="button" onClick={onCompare} className="mb-4 flex min-h-12 w-full items-center justify-center gap-2.5 rounded-lg bg-celeste px-4 font-bold text-azul"><Icon name="compare" size={22} />Comparar ciudades</button>}
-      <PlaceSearch label="Buscar otra ciudad" onPick={(c) => onPick(c)} />
+      <PlaceSearch label="Buscar otra ciudad" near={current} onPick={(c) => onPick(c)} />
     </Dialog>
   );
 }
