@@ -467,3 +467,19 @@ test('muestra la helada en la portada y en los datos', async ({ page, context })
   await expect(page.getByRole('heading', { name: 'Posible helada' })).toBeVisible();
   if (process.env.SHOTS) { await page.getByRole('heading', { name: 'Posible helada' }).scrollIntoViewIfNeeded(); await page.waitForTimeout(700); await page.screenshot({ path: `${process.env.SHOTS}/helada.png` }); }
 });
+
+test('muestra cuánto acierta y corrige el error habitual', async ({ page, context }) => {
+  const cors = { 'access-control-allow-origin': '*' }, now = Math.floor(Date.now() / 36e5) * 3600, times = Array.from({ length: 192 }, (_, i) => now - (180 - i) * 3600), real = (t: number) => 25 + 8 * Math.sin((t / 86400) * 2 * Math.PI);
+  await context.route('**/api/observation*', (r) => r.fulfill({ json: { observation: { id: 'SAME', name: 'Mendoza/Plumerillo', lat: -32.832, lon: -68.793, elevation: 709, time: now, temp: 29, dew: 8 } } }));
+  await context.route('**/api/history*', (r) => r.fulfill({ json: { readings: times.slice(0, 168).map((t) => [t, real(t)]) } }));
+  // Todos los modelos pronostican de más, cada uno distinto
+  await context.route('https://previous-runs-api.open-meteo.com/**', (r) => { const ids = new URL(r.request().url()).searchParams.get('models')!.split(','); return r.fulfill({ json: { hourly: { time: times, ...Object.fromEntries(ids.map((m, k) => [`temperature_2m_previous_day1_${m}`, times.map((t, i) => real(t) + 1.2 + k * 0.4 + Math.sin(i * 7 + k))])) } }, headers: cors }); });
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('button', { name: 'Datos' }).click();
+  await expect(page.getByText(/Le erra por 0,\d° en promedio/)).toBeVisible();
+  await expect(page.getByText(/les resta su error habitual/)).toBeVisible();
+  await page.waitForTimeout(700); // termina de entrar la pestaña
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  if (process.env.SHOTS) { await page.getByRole('heading', { name: 'Cuánto acierta' }).evaluate((e) => e.scrollIntoView({ block: 'start' })); await page.waitForTimeout(700); await page.screenshot({ path: `${process.env.SHOTS}/acierto.png` }); }
+});

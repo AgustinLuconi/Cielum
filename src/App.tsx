@@ -14,7 +14,7 @@ import { APP_NAME, DEMO } from './config';
 import { UnitPicker } from './components/UnitPicker';
 import { correctForecast, fetchCurrent } from './lib/blend';
 import { findFrost, frostTitle } from './lib/frost';
-import { useCorrection, useInstall, useNow, useStored } from './lib/hooks';
+import { useCorrection, useSkill, useInstall, useNow, useStored } from './lib/hooks';
 import { usePush } from './lib/push';
 import { useSaved } from './lib/saved';
 import { sampleWeather } from './lib/sample';
@@ -39,7 +39,7 @@ export function App() {
   const now = useNow(), install = useInstall(() => setDialog('install')), push = usePush();
 
   const q = useQuery({ queryKey: ['weather', city.lat, city.lon], queryFn: ({ signal }) => fetchWeather(city, signal), enabled: !DEMO, staleTime: 15 * 60_000, refetchInterval: 15 * 60_000 });
-  const correction = useCorrection(city);
+  const correction = useCorrection(city), skill = useSkill(city);
   const now24 = useQuery({ queryKey: ['current', saved.list.map((c) => [c.lat, c.lon])], queryFn: ({ signal }) => fetchCurrent(saved.list, signal), enabled: !DEMO && saved.list.length > 0, staleTime: 10 * 60_000 });
   const failed = DEMO || q.isError || q.fetchStatus === 'paused';
   const sample = useMemo(() => (failed && !q.data ? sampleWeather() : null), [failed, q.data]);
@@ -76,7 +76,7 @@ export function App() {
         <h2 className="num text-[28px]">Todos los datos</h2>
         <p className="mt-1 mb-3 text-mute">{city.name}, {dateText(view.date, { weekday: 'long', day: 'numeric' }).toLowerCase()} a las {clock(pick.hour)}</p>
         <UnitPicker value={choice} onChange={setChoice} />
-        <Panels view={view} from={view.date === local.slice(0, 10) ? Number(local.slice(11, 13)) : 0} zonda={zonda} frost={frost} now={local} correction={correction} />
+        <Panels view={view} from={view.date === local.slice(0, 10) ? Number(local.slice(11, 13)) : 0} zonda={zonda} frost={frost} now={local} correction={correction} skill={skill} />
       </section>
       <section className={`px-5 pt-[calc(20px+env(safe-area-inset-top))] pb-7 md:px-[clamp(20px,3vw,40px)] md:pt-3 xl:pt-7 ${show('dias')}`}>
         <h2 className="num text-[28px]">Próximos 10 días</h2>

@@ -4,7 +4,7 @@ import * as webpush from 'web-push';
 import { sampleWeather } from '../src/lib/sample';
 import { notices, summary } from '../src/lib/alerts';
 import { check } from './check';
-import { nearest } from './observation';
+import { nearest, readings } from './observation';
 import { createTables, pushKeys, type Sql } from './db';
 import type { Message, Send } from './push';
 import { parse, remove, save } from './subscriptions';
@@ -133,6 +133,7 @@ describe('estación más cercana', () => {
   // Formato real del servicio, tal como respondió para Mendoza
   const same = { icaoId: 'SAME', obsTime: t, temp: 31, dewp: 7, lat: -32.832, lon: -68.793, elev: 709, name: 'Mendoza/Plumerillo Arpt, M, AR' };
   it('elige la más cercana y limpia el nombre', () => expect(nearest([{ ...same, lat: -33.1, name: 'Lejos' }, same], me, now)).toMatchObject({ name: 'Mendoza/Plumerillo', temp: 31, dew: 7, elevation: 709 }));
+  it('ordena el historial y descarta lo incompleto', () => expect(readings([{ obsTime: 20, temp: 5 }, { obsTime: 10, temp: 4 }, { obsTime: 20, temp: 5 }, { obsTime: 30, temp: null }, { temp: 3 }])).toEqual([[10, 4], [20, 5]]));
   it('descarta las viejas, lejanas, incompletas o imposibles', () => {
     for (const bad of [{ ...same, obsTime: t - 7200 }, { ...same, lat: -34 }, { ...same, temp: null }, { ...same, temp: 99 }, { ...same, obsTime: undefined }]) expect(nearest([bad], me, now)).toBeNull();
     expect(nearest([{ ...same, dewp: 40 }], me, now)!.dew).toBeNull();

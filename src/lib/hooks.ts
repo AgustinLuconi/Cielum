@@ -1,11 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DEMO } from '../config';
 import { fetchCorrection } from './blend';
+import { fetchSkill } from './skill';
 import type { City } from './weather';
 
 /** Diferencia entre la medición de la estación cercana y el pronóstico. Sin servidor o sin estación, no corrige nada. */
-export const useCorrection = (city: City) => useQuery({ queryKey: ['correction', city.lat.toFixed(1), city.lon.toFixed(1)], queryFn: ({ signal }) => fetchCorrection(city, signal), enabled: !DEMO, retry: 0, staleTime: 15 * 60_000, refetchInterval: 15 * 60_000 }).data;
+const useObserved = (city: City) => useQuery({ queryKey: ['correction', city.lat.toFixed(1), city.lon.toFixed(1)], queryFn: ({ signal }) => fetchCorrection(city, signal), enabled: !DEMO, retry: 0, staleTime: 15 * 60_000, refetchInterval: 15 * 60_000 }).data;
+/** Cuánto acertó el pronóstico en la estación cercana durante la última semana */
+export function useSkill(city: City) {
+  const c = useObserved(city);
+  return useQuery({ queryKey: ['skill', c?.id], queryFn: ({ signal }) => fetchSkill(c!, signal), enabled: !!c?.id, retry: 0, staleTime: 3 * 3600_000 }).data;
+}
+export function useCorrection(city: City) {
+  const c = useObserved(city), offsets = useSkill(city)?.offsets;
+  return useMemo(() => c && { ...c, offsets }, [c, offsets]);
+}
 
 export function useStored<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(() => { try { return JSON.parse(localStorage.getItem(key) ?? 'null') ?? initial; } catch { return initial; } });

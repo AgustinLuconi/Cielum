@@ -13,6 +13,7 @@ export function makeUnits({ temp, wind }: UnitChoice) {
     windUnit, speed, toTemp,
     temp: (v: Num | undefined) => (has(v) ? degrees(toTemp(v)) : 's/d'),
     /** Una diferencia de temperatura no lleva el +32 */
+    gap: (v: number) => (temp === 'f' ? (v * 9) / 5 : v),
     delta: (v: number) => degrees(temp === 'f' ? (v * 9) / 5 : v),
     speedText: (v: Num | undefined) => (has(v) ? `${speed(v)}\u00a0${windUnit}` : 's/d'),
   };
