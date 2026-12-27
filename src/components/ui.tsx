@@ -50,6 +50,7 @@ const ICONS = {
   search: 'M4 10.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0M15.5 15.5L21 21',
   close: 'M6 6l12 12M18 6L6 18',
   star: 'M12 3.5l2.6 5.400 5.900.800-4.300 4.100 1.050 5.900L12 16.900l-5.250 2.800 1.050-5.900L3.500 9.700l5.900-.800z',
+  bell: 'M6 10a6 6 0 0 1 12 0c0 5 2 6.500 2 6.500H4S6 15 6 10zM10 20a2.200 2.200 0 0 0 4 0',
   alert: 'M12 3L2 20h20zM12 10v4M12 17v.01',
   hoy: 'M7.5 12a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0M12 2.5v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400',
   datos: 'M4 18a8.500 8.500 0 1 1 16 0M12 15l4-5',
@@ -61,6 +62,6 @@ const ICONS = {
 export function Icon({ name, size = 24, filled = false }: { name: keyof typeof ICONS; size?: number; filled?: boolean }) {
   return <svg className="shrink-0" width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>;
 }
-export function IconButton({ name, label, onClick }: { name: keyof typeof ICONS; label: string; onClick: () => void }) {
-  return <button type="button" aria-label={label} onClick={onClick} className="grid size-11 shrink-0 place-items-center focus-visible:outline-current"><Icon name={name} /></button>;
+export function IconButton({ name, label, onClick, filled }: { name: keyof typeof ICONS; label: string; onClick: () => void; filled?: boolean }) {
+  return <button type="button" aria-label={label} onClick={onClick} className="grid size-11 shrink-0 place-items-center focus-visible:outline-current"><Icon name={name} filled={filled} /></button>;
 }

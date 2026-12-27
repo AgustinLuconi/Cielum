@@ -14,7 +14,8 @@ App del clima instalable, con un cielo animado que sigue el clima real. Funciona
 | Instalación y uso sin conexión | vite-plugin-pwa |
 | Android e iPhone | Capacitor |
 | Pruebas | Vitest y Playwright |
-| Publicación | GitHub Actions y GitHub Pages |
+| Avisos | Web Push, funciones de Vercel y Neon (Postgres) |
+| Pruebas y publicación | GitHub Actions y Vercel |
 
 ## Usarla en la computadora
 
@@ -31,12 +32,26 @@ Necesita Node.js 22.12 o más nuevo.
 
 ## Publicarla
 
-Mientras el repositorio sea privado, GitHub solo compila y prueba. Al hacerlo público:
+La app y los avisos corren en Vercel, con la base de datos en Neon. GitHub prueba cada cambio y Vercel publica lo que llega a `main`.
 
-1. Subí el proyecto a la rama `main` de un repositorio de GitHub.
-2. En Settings > Pages > Source, elegí **GitHub Actions**.
+1. En [vercel.com/new](https://vercel.com/new), importá este repositorio y tocá **Deploy**. No hay que cambiar nada.
+2. En el proyecto: **Storage > Create Database > Neon**, plan gratis, y conectala al proyecto. Eso agrega `DATABASE_URL`.
+3. En **Settings > Environment Variables**, agregá `CRON_SECRET` con un texto largo al azar (32 letras y números o más), solo para Production.
+4. En **Deployments**, abrí el último y elegí **Redeploy**.
 
-Cada cambio en `main` se prueba y, si todo pasa, se publica.
+Las tablas y las claves para firmar los avisos se crean solas. El plan gratis de Vercel es para uso personal, no comercial.
+
+## Avisos al celular
+
+`vercel.json` llama a `/api/check` una vez por hora. Por cada ciudad con dispositivos suscriptos mira el pronóstico y avisa, una sola vez por episodio:
+
+- Tormenta o granizo, y ráfagas de 70 km/h o más: hasta 12 horas antes.
+- Zonda: hasta 24 horas antes.
+- De 23 a 7 h, solo lo que empieza en menos de 3 horas.
+
+Se guardan la ciudad (con 1 km de precisión) y los datos de suscripción del navegador. Se borran al desactivar los avisos.
+
+Si en el historial de Schedules aparecen errores 502, Open-Meteo no respondió para alguna ciudad: puede pasar porque el límite gratuito es por dirección y Vercel la comparte. Se reintenta a la hora siguiente.
 
 ## Llevarla a las tiendas
 
