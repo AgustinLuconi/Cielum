@@ -6,6 +6,7 @@ import { rainColor, rainGrid, rainText, SIDE, type Rain } from './rain';
 import { sampleWeather } from './sample';
 import { makeView } from './view';
 import { dayValues, describe, localNow, warning } from './weather';
+import { findZonda, zondaWhen } from './zonda';
 
 const city = { name: 'Mendoza', lat: -32.9, lon: -68.8 };
 
@@ -92,5 +93,30 @@ group('mapa de lluvia', () => {
   it('no pinta nada donde no llueve', () => {
     expect(rainColor(0)[3]).toBe(0);
     expect(rainColor(50)[3]).toBeGreaterThan(0.8);
+  });
+});
+
+group('Zonda', () => {
+  const { forecast: f } = sampleWeather(), now = `${f.daily.time[0]}T13:00`;
+  const change = (part: Partial<typeof f.hourly>) => ({ ...f, hourly: { ...f.hourly, ...part } });
+  it('encuentra el episodio con su horario y sus datos', () => {
+    const z = findZonda(f, city, now)!;
+    expect(z).toMatchObject({ start: `${f.daily.time[2]}T13:00`, end: `${f.daily.time[2]}T19:00`, hours: 7, gust: 78, humidity: 9 });
+    expect(z.warmer).toBeGreaterThan(3);
+    expect(zondaWhen(z, `${f.daily.time[2]}T08:00`)).toBe('hoy de 13 a 20\u00a0h');
+    expect(zondaWhen(z, `${f.daily.time[1]}T08:00`)).toBe('mañana de 13 a 20\u00a0h');
+    expect(zondaWhen({ ...z, end: `${f.daily.time[3]}T02:00` }, `${f.daily.time[2]}T08:00`)).toBe('desde hoy a las 13\u00a0h hasta mañana a las 3\u00a0h');
+  });
+  it('no lo confunde con viento sur, aire húmedo, calor común ni otra región', () => {
+    expect(findZonda(change({ wind_direction_10m: f.hourly.time.map(() => 180) }), city, now)).toBeNull();
+    expect(findZonda(change({ relative_humidity_2m: f.hourly.time.map(() => 60) }), city, now)).toBeNull();
+    expect(findZonda(change({ temperature_2m: f.hourly.time.map(() => 36) }), city, now)).toBeNull();
+    expect(findZonda(f, { name: 'Buenos Aires', lat: -34.6, lon: -58.4 }, now)).toBeNull();
+    expect(findZonda(f, { name: 'Santiago', lat: -33.45, lon: -70.67 }, now)).toBeNull();
+  });
+  it('ignora una hora suelta y lo que ya pasó', () => {
+    const one = f.hourly.wind_direction_10m.map((d, i) => (i === 2 * 24 + 15 ? 295 : d === 295 ? 180 : d));
+    expect(findZonda(change({ wind_direction_10m: one }), city, now)).toBeNull();
+    expect(findZonda(f, city, `${f.daily.time[3]}T00:00`)).toBeNull();
   });
 });
