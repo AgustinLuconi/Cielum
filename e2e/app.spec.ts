@@ -95,11 +95,11 @@ test('guarda lugares con nombre y los abre con un toque', async ({ page, context
     await page.goto('/'); await page.evaluate(() => localStorage.clear()); await page.reload();
     const open = () => page.getByRole('button', { name: 'Lugares', exact: true }).click(), title = page.locator('h1'), chips = page.getByRole('group', { name: 'Lugares guardados' });
     await open();
-    await page.getByRole('button', { name: 'Guardar Mendoza' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Guardar Mendoza' }).click();
     await page.getByRole('button', { name: 'Usar mi ubicación' }).click();
     await expect(title).toHaveText('Mi ubicación');
     await open();
-    await page.getByRole('button', { name: 'Guardar tu ubicación' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Guardar tu ubicación' }).click();
     await page.getByRole('button', { name: 'Casa' }).click();
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Quitar Casa de guardados' })).toBeVisible();
@@ -388,7 +388,7 @@ test('modo oscuro', async ({ page }) => {
   await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOTS}/oscuro-datos.png` });
   await page.getByRole('navigation').getByRole('button', { name: 'Hoy' }).click();
   await page.getByRole('button', { name: 'Lugares' }).click();
-  await page.getByRole('button', { name: 'Guardar Mendoza' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Guardar Mendoza' }).click();
   await page.waitForTimeout(800); await page.screenshot({ path: `${process.env.SHOTS}/oscuro-ciudades.png` });
 });
 
@@ -405,4 +405,45 @@ test('se puede instalar', async ({ page }) => {
   const cdp = await page.context().newCDPSession(page);
   const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
   expect(installabilityErrors.filter((e) => e.errorId !== 'in-incognito')).toEqual([]);
+});
+
+test('si faltan los otros modelos lo dice, y sigue mostrando el pronóstico', async ({ page, context }) => {
+  await context.route(/api\.open-meteo\.com.*models=/, (r) => r.fulfill({ status: 400, json: { error: true }, headers: { 'access-control-allow-origin': '*' } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.getByTestId('temp')).toHaveText(/\d+°/);
+  await page.getByRole('navigation').getByRole('button', { name: 'Datos' }).click();
+  await expect(page.getByText('Ahora no podemos comparar los modelos', { exact: false })).toBeVisible();
+});
+
+test('la app abierta pasa sola a la versión nueva', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+  await page.reload();
+  await page.evaluate(() => { (window as unknown as { old: boolean }).old = true; });
+  await page.evaluate(() => { navigator.serviceWorker.dispatchEvent(new Event('controllerchange')); }).catch(() => { /* recarga */ });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { old?: boolean }).old ?? false).catch(() => true)).toBe(false);
+  await expect(page.getByTestId('temp')).toHaveText(/\d+°/);
+});
+
+test('encuentra San Carlos de Mendoza entre cien, con provincia y con más resultados', async ({ page, context }) => {
+  const many = Array.from({ length: 30 }, (_, i) => ({ name: 'San Carlos', admin1: `Región ${i}`, country: 'Filipinas', latitude: 5 + i / 2, longitude: 120, population: 90_000 }));
+  await context.route('https://geocoding-api.open-meteo.com/**', (r) => {
+    const q = new URL(r.request().url()).searchParams, results = q.get('name')!.toLowerCase() === 'san carlos' ? [...many, { name: 'San Carlos', admin1: 'Provincia de Mendoza', country: 'Argentina', latitude: -33.77, longitude: -69.04, population: 13_678 }].slice(0, Number(q.get('count'))) : [];
+    return r.fulfill({ json: { results }, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Lugares', exact: true }).click();
+  const box = page.getByRole('searchbox'), found = page.getByRole('dialog').getByRole('button', { name: /^San Carlos/ });
+  await box.fill('San Carlos');
+  await expect(found).toHaveCount(10);
+  await expect(found.first()).toContainText('Provincia de Mendoza, Argentina');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/busqueda.png` });
+  await page.getByRole('button', { name: /Ver más lugares/ }).click();
+  await expect(found).toHaveCount(31);
+  for (const text of ['San Carlos, mendoza', 'san carlos Mendoza']) { await box.fill(text); await expect(found).toHaveCount(1); }
+  await found.click();
+  await expect(page.locator('h1')).toHaveText('San Carlos');
 });

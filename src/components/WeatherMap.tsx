@@ -264,7 +264,7 @@ export default function WeatherMap({ city, saved, temps, onUse }: { city: City; 
         )}
       </section>
       <p hidden={full} className="note mt-2 px-1">Los datos del lugar se calculan para ese punto. Los colores son un pronóstico, no un radar: hay un punto cada 70 km, más o menos, y una tormenta chica puede no aparecer.</p>
-      {searching && <Dialog title="Buscar en el mapa" onClose={() => setSearching(false)}><SavedList saved={saved} current={place} temps={temps} onPick={(c) => { setSearching(false); go(c, 'busqueda'); }} /><PlaceSearch label="Nombre del lugar" onPick={(c, accuracy) => { setSearching(false); if (accuracy !== undefined) setMe({ city: c, accuracy }); go(c, accuracy === undefined ? 'busqueda' : 'dispositivo'); }} /></Dialog>}
+      {searching && <Dialog title="Buscar en el mapa" onClose={() => setSearching(false)}><SavedList saved={saved} current={place} temps={temps} onPick={(c) => { setSearching(false); go(c, 'busqueda'); }} /><PlaceSearch label="Nombre del lugar" near={place} onPick={(c, accuracy) => { setSearching(false); if (accuracy !== undefined) setMe({ city: c, accuracy }); go(c, accuracy === undefined ? 'busqueda' : 'dispositivo'); }} /></Dialog>}
     </div>
   );
 }

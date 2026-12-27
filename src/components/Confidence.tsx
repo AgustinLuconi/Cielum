@@ -7,10 +7,10 @@ import { Panel } from './ui';
 /** Muestra cuánto coinciden los modelos: si todos dicen lo mismo, el pronóstico es más confiable */
 export function Confidence({ forecast: f, iso, correction }: { forecast: Forecast; iso: string; correction?: Correction | null }) {
   const units = useUnits(), still = useReducedMotion(), i = f.hourly.time.indexOf(iso), m = f.members;
-  if (!m || i < 0) return null;
   const by = correction ? shift(correction, Date.parse(`${iso}Z`) / 1000 - f.utc_offset_seconds) : 0;
-  const temps = m.temp.flatMap((v, k) => (has(v[i]) ? [{ name: m.names[k], v: v[i]! + by }] : [])), rain = m.rain.map((v) => v[i]).filter(has), wet = rain.filter((v) => v >= 0.1).length;
-  if (temps.length < 3) return null;
+  const temps = (m?.temp ?? []).flatMap((v, k) => (has(v[i]) ? [{ name: m!.names[k], v: v[i]! + by }] : [])), rain = (m?.rain ?? []).map((v) => v[i]).filter(has), wet = rain.filter((v) => v >= 0.1).length;
+  // Avisar en vez de desaparecer: así se sabe que el dato falta
+  if (temps.length < 3) return <Panel title="Confianza del pronóstico" tint="var(--presion-fondo)"><p className="mt-1">Ahora no podemos comparar los modelos. Mostramos el pronóstico de uno solo.</p></Panel>;
   const all = temps.map((t) => t.v), lo = Math.min(...all), hi = Math.max(...all), range = hi - lo, split = Math.min(wet, rain.length - wet) / Math.max(1, rain.length);
   const level = range <= 3 && split < 0.25 ? 'Alta' : range <= 6 && split < 0.45 ? 'Media' : 'Baja', center = (lo + hi) / 2, half = Math.max(4, range / 2 + 0.5), at = (v: number) => ((v - center + half) / (half * 2)) * 100;
   const value = f.hourly.temperature_2m[i], hour = correction && new Date((correction.time + f.utc_offset_seconds) * 1000);

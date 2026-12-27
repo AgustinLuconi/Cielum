@@ -1,3 +1,4 @@
+import { plain, rankPlaces } from './weather';
 import { describe as group, expect, it } from 'vitest';
 import { blend, combine, correct, correctForecast, kilometers, median, MODELS, weight, type Correction } from './blend';
 import { curvePath } from './curve';
@@ -186,4 +187,21 @@ group('corrección con la estación', () => {
   });
   it('sin medición deja el pronóstico igual', () => expect(correctForecast(f0, null)).toBe(f0));
   const f0 = sampleWeather().forecast;
+});
+
+group('búsqueda de lugares', () => {
+  const near = { name: 'Mendoza', lat: -32.89, lon: -68.84 };
+  const hit = (admin1: string, country: string, latitude: number, longitude: number, population: number, name = 'San Carlos') => ({ name, admin1, country, latitude, longitude, population });
+  // Coordenadas y población tal como las devuelve el servicio para los tres de Argentina
+  const all = [hit('Western Visayas', 'Filipinas', 10.49, 123.41, 130_000), hit('Cojedes', 'Venezuela', 9.66, -68.58, 77_000), hit('California', 'Estados Unidos', 37.5, -122.26, 29_000), hit('Provincia de Salta', 'Argentina', -25.89317, -65.92906, 3051), hit('Provincia de Corrientes', 'Argentina', -27.74706, -55.89639, 3350), hit('Provincia de Mendoza', 'Argentina', -33.77464, -69.04299, 13_678)];
+  it('pone primero el cercano, y sin referencia el más poblado', () => {
+    expect(rankPlaces(all, 'san carlos', near)[0].region).toBe('Provincia de Mendoza, Argentina');
+    expect(rankPlaces(all, 'san carlos')[0].region).toContain('Filipinas');
+  });
+  it('una capital lejana le gana a un pueblo cercano de nombre parecido', () => {
+    const paris = [hit('Provincia de San Juan', 'Argentina', -31.5, -68.5, 0, 'Parisina'), hit('Isla de Francia', 'Francia', 48.85, 2.35, 2_138_551, 'París')];
+    expect(rankPlaces(paris, 'paris', near)[0].name).toBe('París');
+  });
+  it('no repite el mismo pueblo', () => expect(rankPlaces([all[5], { ...all[5], latitude: -33.78 }], 'san carlos', near)).toHaveLength(1));
+  it('compara sin acentos', () => expect(plain('Tunuyán,  MENDOZA')).toBe('tunuyan mendoza'));
 });
