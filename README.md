@@ -10,7 +10,7 @@ App del clima instalable, con un cielo animado que sigue el clima real. Funciona
 | Estilos | Tailwind CSS |
 | Animaciones | Motion y Canvas 2D (`src/sky/scene.ts`) |
 | Datos | TanStack Query y Open-Meteo |
-| Mapa de lluvia | MapLibre y OpenFreeMap |
+| Mapa de lluvia, viento y temperatura | MapLibre y OpenFreeMap |
 | Instalación y uso sin conexión | vite-plugin-pwa |
 | Android e iPhone | Capacitor |
 | Pruebas | Vitest y Playwright |

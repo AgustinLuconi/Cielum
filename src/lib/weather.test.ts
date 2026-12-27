@@ -2,7 +2,7 @@ import { describe as group, expect, it } from 'vitest';
 import { curvePath } from './curve';
 import { moonFlip, moonLight, moonName, moonPhase } from './moon';
 import { goOut } from './outdoor';
-import { rainColor, rainGrid, rainText, SIDE, type Rain } from './rain';
+import { atHour, colorAt, RAMPS, rainGrid, rainText, sample, SIDE, type Fields } from './fields';
 import { sampleWeather } from './sample';
 import { makeUnits, METRIC } from './units';
 import { makeView } from './view';
@@ -85,15 +85,23 @@ group('mapa de lluvia', () => {
     expect(rainGrid({ name: 'Fiyi', lat: -18, lon: 179 }).points.every((p) => Math.abs(p.lon) <= 180)).toBe(true);
   });
   it('resume cuándo llega la lluvia', () => {
-    const make = (mm: number[], around = 0): Rain => ({ times: mm.map((_, h) => h * 3600), frames: mm.map((v) => new Float32Array(SIDE * SIDE).fill(around).with((SIDE * SIDE - 1) / 2, v)) });
+    const make = (mm: number[], around = 0): Pick<Fields, 'times' | 'rain'> => ({ times: mm.map((_, h) => h * 3600), rain: mm.map((v) => new Float32Array(SIDE * SIDE).fill(around).with((SIDE * SIDE - 1) / 2, v)) });
     expect(rainText(make([0, 0, 3]), 'Mendoza', 10 * 3600)).toBe('La lluvia llega a Mendoza cerca de las 12\u00a0h');
+    expect(rainText(make([0, 0, 3]), 'Mendoza', 22 * 3600)).toBe('La lluvia llega a Mendoza cerca de las 0\u00a0h de mañana');
     expect(rainText(make([1, 1, 0]), 'Mi ubicación', 0)).toBe('Lluvia en tu ubicación hasta cerca de las 2\u00a0h');
     expect(rainText(make([0, 0], 4), 'Mendoza', 0)).toBe('Lluvia en la zona, pero no se espera en Mendoza');
     expect(rainText(make([0, 0]), 'Mendoza', 0)).toContain('Sin lluvia');
   });
+  it('interpola entre horas y entre puntos, sin salirse', () => {
+    const a = new Float32Array(SIDE * SIDE).fill(10), b = new Float32Array(SIDE * SIDE).fill(20);
+    expect([atHour([a, b], 0.5)[0], atHour([a, b], -3)[0], atHour([a, b], 9)[0]]).toEqual([15, 10, 20]);
+    const slope = Float32Array.from({ length: SIDE * SIDE }, (_, i) => i % SIDE);
+    expect(sample(slope, 0.55, 0.3)).toBeCloseTo(5.5);
+    expect(sample(slope, 2, -1)).toBeCloseTo(SIDE - 1, 2);
+  });
   it('no pinta nada donde no llueve', () => {
-    expect(rainColor(0)[3]).toBe(0);
-    expect(rainColor(50)[3]).toBeGreaterThan(0.8);
+    expect(colorAt(RAMPS.rain, 0)[3]).toBe(0);
+    expect(colorAt(RAMPS.rain, 50)[3]).toBeGreaterThan(0.8);
   });
 });
 

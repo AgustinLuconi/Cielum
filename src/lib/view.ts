@@ -15,7 +15,7 @@ export function makeView({ forecast: f, air }: Weather, city: City, day: number,
   const x = isDay ? (m - rise) / (set - rise) : ((m - set + 1440) % 1440) / Math.max(1, 1440 - set + rise);
   const sky: SkyState = {
     el: (isDay ? 1 : -1) * Math.sin(Math.PI * x), x, cloud: Math.max(cloud, wet || snow ? 0.7 : 0), rain, snow: snow ? 0.8 : 0,
-    storm: code >= 95 ? 1 : 0, fog: code === 45 || code === 48 ? 1 : 0, wind: at('wind_speed_10m') ?? 0, moon, flip,
+    storm: code >= 95 ? 1 : 0, fog: code === 45 || code === 48 ? 1 : 0, wind: at('wind_speed_10m') ?? 0, moon, flip, dust: 0,
   };
   const daily = <K extends keyof typeof f.daily>(key: K) => f.daily[key][day];
   return { f, date, day, hour, at, airAt, values: (key: HourKey) => dayValues(f.hourly, key, date), daily, rise, set, isDay, moon, flip, sky, hasAir: has(airAt('us_aqi')) };
