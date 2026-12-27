@@ -5,7 +5,9 @@ import { useUnits } from '../lib/units';
 import type { View } from '../lib/view';
 import { clock, describe, has, isHail, num, pick, uvLevel, type Num } from '../lib/weather';
 import type { Zonda } from '../lib/zonda';
-import type { Correction } from '../lib/blend';
+import { rainRange, type Correction } from '../lib/blend';
+import type { Frost } from '../lib/frost';
+import { FrostPanel } from './FrostPanel';
 import { Confidence } from './Confidence';
 import { GoOut } from './GoOut';
 import { Panel, Scale, ScaleRow, Stat } from './ui';
@@ -71,9 +73,9 @@ function SunMoon({ view: { rise, set, hour, moon, flip, daily } }: { view: View 
   );
 }
 
-export function Panels({ view, from: start, zonda, now, correction }: { correction?: Correction | null; view: View; from: number; zonda: Zonda | null; now: string }) {
+export function Panels({ view, from: start, zonda, frost, now, correction }: { frost: Frost | null; correction?: Correction | null; view: View; from: number; zonda: Zonda | null; now: string }) {
   const { at, airAt, values, daily, hour } = view;
-  const units = useUnits();
+  const units = useUnits(), range = rainRange(view.f, view.date);
   const wind = at('wind_speed_10m'), from = at('wind_direction_10m'), side = has(from) ? DIRECTIONS[Math.round(from / 45) % 8] : '';
   const gusts = values('wind_gusts_10m'), known = gusts.filter(has), top = known.length ? Math.max(...known) : null;
   const pressure = values('pressure_msl'), p = pressure[hour], before = pressure[Math.max(0, hour - 3)], trend = has(p) && has(before) ? p - before : 0;
@@ -81,6 +83,7 @@ export function Panels({ view, from: start, zonda, now, correction }: { correcti
   return (
     <div className="enter xl:columns-[300px] xl:gap-3.5">
       {zonda && <ZondaPanel zonda={zonda} now={now} />}
+      {frost && <FrostPanel frost={frost} now={now} />}
       <GoOut view={view} from={start} />
       <Confidence forecast={view.f} iso={`${view.date}T${clock(hour)}`} correction={correction} />
       <Panel title="Temperatura y humedad" tint="var(--temp-fondo)">
@@ -111,6 +114,7 @@ export function Panels({ view, from: start, zonda, now, correction }: { correcti
           {values('precipitation_probability').map((v, i) => <i key={i} className={`min-h-[3px] rounded-xs transition-all duration-500 ${i === hour ? 'bg-azul' : 'bg-(--lluvia-suave)'}`} style={{ height: `${v ?? 0}%` }} />)}
         </div>
         <p className="note mt-1.5">Probabilidad hora por hora</p>
+        {range && <p className="mt-2">{range[1] < 0.2 ? 'Ningún modelo prevé lluvia en el día.' : num(range[0], 1) === num(range[1], 1) ? <>Todos los modelos prevén <b>{num(range[0], 1)} mm</b> en el día.</> : <>Según el modelo, en el día caen entre <b>{num(range[0], 1)} y {num(range[1], 1)} mm</b>.</>}</p>}
       </Panel>
       <Panel title="Presión y visibilidad" tint="var(--presion-fondo)">
         <div className="mt-3 grid grid-cols-3 gap-3">

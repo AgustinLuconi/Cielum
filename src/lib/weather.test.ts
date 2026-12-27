@@ -1,6 +1,7 @@
 import { plain, rankPlaces } from './weather';
 import { describe as group, expect, it } from 'vitest';
-import { blend, combine, correct, correctForecast, kilometers, median, MODELS, weight, type Correction } from './blend';
+import { findFrost } from './frost';
+import { blend, combine, rainChance, rainRange, correct, correctForecast, kilometers, median, MODELS, weight, type Correction } from './blend';
 import { curvePath } from './curve';
 import { moonFlip, moonLight, moonName, moonPhase } from './moon';
 import { goOut } from './outdoor';
@@ -204,4 +205,28 @@ group('búsqueda de lugares', () => {
   });
   it('no repite el mismo pueblo', () => expect(rankPlaces([all[5], { ...all[5], latitude: -33.78 }], 'san carlos', near)).toHaveLength(1));
   it('compara sin acentos', () => expect(plain('Tunuyán,  MENDOZA')).toBe('tunuyan mendoza'));
+});
+
+group('lluvia combinada', () => {
+  const wet = [0, 0, 5, 0, 0], late = [0, 0, 0, 5, 0], dry = [0, 0, 0, 0, 0];
+  it('sube cuando todos la prevén y baja cuando ninguno lo hace', () => {
+    expect(rainChance([40, 40, 40, 40, 40], [wet, wet, wet])[2]).toBe(70);
+    expect(rainChance([40, 40, 40, 40, 40], [dry, dry, dry])[2]).toBe(20);
+  });
+  it('una hora de diferencia cuenta la mitad', () => expect(rainChance([0, 0, 0, 0, 0], [wet, late, dry, dry])).toEqual([0, 6, 19, 19, 6]));
+  it('con menos de tres modelos deja la de base', () => expect(rainChance([40, null], [[5, 5], [5, 5], undefined, [null, null]])).toEqual([40, null]));
+  it('la máxima del día coincide con las horas y da el rango en milímetros', () => {
+    const { forecast: f } = sampleWeather(), ids = Object.keys(MODELS), models = Object.fromEntries(ids.flatMap((m, i) => [[`temperature_2m_${m}`, f.hourly.temperature_2m], [`precipitation_${m}`, f.hourly.time.map((t) => (t.endsWith('20:00') ? i : 0))]])), c = combine(f, models);
+    expect(c.daily.precipitation_probability_max[0]).toBe(Math.max(...(c.hourly.precipitation_probability.slice(0, 24) as number[])));
+    expect(rainRange(c, f.daily.time[0])).toEqual([0, 5]); expect(rainRange(f, f.daily.time[0])).toBeNull();
+  });
+});
+
+group('helada', () => {
+  const { forecast: f } = sampleWeather(), day = f.daily.time, make = (t: (h: number) => number) => ({ ...f, hourly: { ...f.hourly, temperature_2m: f.hourly.time.map((x) => t(Number(x.slice(11, 13)))) } });
+  it('da la mínima, su hora y cuánto dura', () => expect(findFrost(make((h) => (h === 6 ? -1 : h > 3 && h < 9 ? 2 : 12)), `${day[0]}T15:00`)).toEqual({ start: `${day[1]}T04:00`, low: `${day[1]}T06:00`, min: -1, hours: 5 }));
+  it('no la inventa con calor ni se pasa de 24 horas con frío continuo', () => {
+    expect(findFrost(f, `${day[0]}T15:00`)).toBeNull();
+    expect(findFrost(make(() => -8), `${day[0]}T15:00`)!.hours).toBe(24);
+  });
 });

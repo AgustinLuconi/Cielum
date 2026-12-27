@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useUnits } from '../lib/units';
 import { locate, placeText } from '../lib/location';
-import { isApple, type Push } from '../lib/push';
+import { isApple, MAX_ALERTS, type Push } from '../lib/push';
 import type { SavedPlaces } from '../lib/saved';
 import { has, sameCity, searchCities, type City, type Num } from '../lib/weather';
 import { StarButton } from './Places';
@@ -83,22 +83,41 @@ export function InstallDialog({ onClose }: { onClose: () => void }) {
 }
 
 const main = 'mt-4 min-h-12 w-full rounded-lg bg-azul px-4 font-bold text-fondo disabled:opacity-60';
-export function AlertsDialog({ push, city, onClose, onInstall }: { push: Push; city: City; onClose: () => void; onInstall?: () => void }) {
-  const place = (c: City) => placeText(c.name);
+const check = 'flex min-h-12 cursor-pointer items-center gap-3 border-b border-line has-disabled:cursor-default has-disabled:opacity-60';
+const box = 'size-5 shrink-0 accent-azul';
+/** Elegir de qué lugares avisar. `places`: el que se está viendo y los guardados. */
+function AlertsForm({ push, places }: { push: Push; places: City[] }) {
+  const { on, busy } = push, list = [...places, ...(on?.cities ?? []).filter((c) => !places.some((p) => sameCity(p, c)))];
+  const [picked, setPicked] = useState(on?.cities ?? places.slice(0, 1)), [frost, setFrost] = useState(on?.frost ?? true);
+  const has = (c: City) => picked.some((p) => sameCity(p, c)), cities = list.filter(has).map(({ name, lat, lon }) => ({ name, lat, lon }));
+  const changed = !on || on.frost !== frost || cities.length !== on.cities.length || cities.some((c) => !on.cities.some((o) => sameCity(o, c) && o.name === c.name));
+  return (
+    <>
+      {on && <p className="mt-3 flex items-center gap-2 font-semibold text-azul"><Icon name="bell" size={20} filled />{on.cities.length === 1 ? `Activos para ${placeText(on.cities[0].name)}` : `Activos en ${on.cities.length} lugares`}</p>}
+      <fieldset className="mt-3" disabled={busy}>
+        <legend className="note">Lugares</legend>
+        {list.map((c) => <label key={`${c.lat},${c.lon}`} className={check}><input type="checkbox" className={box} checked={has(c)} disabled={!has(c) && picked.length >= MAX_ALERTS} onChange={() => setPicked(has(c) ? picked.filter((p) => !sameCity(p, c)) : [...picked, c])} /><span className="min-w-0 font-semibold wrap-anywhere">{c.name}</span></label>)}
+      </fieldset>
+      {places.length < 2 && <p className="note mt-1.5">Para sumar otros, guardalos con la estrella desde la lupa.</p>}
+      {picked.length >= MAX_ALERTS && <p className="note mt-1.5">Hasta {MAX_ALERTS} lugares.</p>}
+      <label className={`${check} mt-3`}><input type="checkbox" className={box} checked={frost} disabled={busy} onChange={() => setFrost(!frost)} /><span><b className="font-semibold">Avisar también si puede helar</b><span className="note block">En invierno puede llegar casi todos los días</span></span></label>
+      {changed && <button type="button" disabled={busy || !cities.length} onClick={() => void push.enable({ cities, frost })} className={main}>{busy ? 'Guardando…' : on ? 'Guardar cambios' : 'Activar avisos'}</button>}
+      {on && <button type="button" disabled={busy} onClick={() => void push.disable()} className="mt-2 min-h-12 w-full font-semibold text-mute">Desactivar avisos</button>}
+    </>
+  );
+}
+
+export function AlertsDialog({ push, places, onClose, onInstall }: { push: Push; places: City[]; onClose: () => void; onInstall?: () => void }) {
   return (
     <Dialog title="Avisos en este dispositivo" onClose={onClose}>
-      <p>Te avisamos si se espera tormenta, granizo, ráfagas fuertes o Zonda, aunque la app esté cerrada.</p>
+      <p>Te avisamos si se espera tormenta, granizo, ráfagas fuertes, Zonda o helada, aunque la app esté cerrada.</p>
       {!push.supported ? (isApple() && onInstall
         ? <><p className="mt-3 text-mute">En iPhone y iPad primero hay que instalar la app. Después abrila desde la pantalla de inicio y volvé a tocar la campana.</p><button type="button" onClick={onInstall} className={main}>Cómo instalarla</button></>
         : <p className="mt-3 text-mute">Este navegador no permite recibir avisos. Probá con Chrome, Edge o Firefox actualizados.</p>)
         : push.denied ? <p className="mt-3 text-mute">Los avisos están bloqueados para Cielum. Permitilos en los ajustes del navegador y volvé a abrir la app.</p>
-          : push.city ? <>
-            <p className="mt-3 flex items-center gap-2 font-semibold text-azul"><Icon name="bell" size={20} filled />Activos para {place(push.city)}</p>
-            {!sameCity(push.city, city) && <button type="button" disabled={push.busy} onClick={() => void push.enable(city)} className={main}>Cambiar a {place(city)}</button>}
-            <button type="button" disabled={push.busy} onClick={() => void push.disable()} className="mt-2 min-h-12 w-full font-semibold text-mute">Desactivar avisos</button>
-          </> : <button type="button" disabled={push.busy} onClick={() => void push.enable(city)} className={main}>{push.busy ? 'Activando…' : `Activar para ${place(city)}`}</button>}
+          : <AlertsForm key={JSON.stringify(push.on)} push={push} places={places} />}
       {push.error && <p role="alert" className="mt-3 font-semibold text-(--temp)">{push.error}</p>}
-      <p className="note mt-4">Guardamos la ciudad, con una precisión de 1 km, y el código que usa tu navegador para recibir avisos. Se borran al desactivarlos. No reemplazan las alertas oficiales.</p>
+      <p className="note mt-4">Guardamos los lugares elegidos y su nombre, con una precisión de 1 km, y el código que usa tu navegador para recibir avisos. Se borran al desactivarlos. No reemplazan las alertas oficiales.</p>
     </Dialog>
   );
 }

@@ -21,6 +21,13 @@ export async function createTables(sql: Sql) {
   await sql`create table if not exists sent (
     endpoint text not null references subscriptions(endpoint) on delete cascade, key text not null,
     sent_at timestamptz not null default now(), primary key (endpoint, key))`;
+  await sql`alter table subscriptions add column if not exists frost boolean not null default true`;
+  // Un dispositivo puede seguir varios lugares. La ciudad de "subscriptions" es la primera, de cuando se guardaba una sola.
+  await sql`create table if not exists places (
+    endpoint text not null references subscriptions(endpoint) on delete cascade,
+    lat double precision not null, lon double precision not null, city text not null, primary key (endpoint, lat, lon))`;
+  await sql`insert into places (endpoint, lat, lon, city) select endpoint, lat, lon, city from subscriptions s
+    where not exists (select 1 from places p where p.endpoint = s.endpoint) on conflict do nothing`;
   await sql`create table if not exists settings (name text primary key, value text not null)`;
 }
 
