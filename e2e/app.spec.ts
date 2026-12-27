@@ -4,7 +4,7 @@ import { sampleWeather } from '../src/lib/sample';
 // Una tormenta que cruza la zona de oeste a este y llega al centro a la hora 6
 const storm = (url: string) => {
   const p = new URL(url).searchParams, lat = p.get('latitude')!.split(',').map(Number), lon = p.get('longitude')!.split(',').map(Number), n = lat.length, start = Math.floor(Date.now() / 36e5) * 3600;
-  return lat.map((a, i) => ({ hourly: { time: Array.from({ length: 24 }, (_, h) => start + h * 3600), precipitation: Array.from({ length: 24 }, (_, h) => { const x = lon[(n - 1) / 2] - 4 + h * 0.6, y = lat[(n - 1) / 2] + 0.4; return +(14 * Math.exp(-(((lon[i] - x) / 0.75) ** 2) - ((a - y) / 0.9) ** 2)).toFixed(1); }) } }));
+  return lat.map((a, i) => ({ hourly: { time: Array.from({ length: 24 }, (_, h) => start + h * 3600), precipitation: Array.from({ length: 24 }, (_, h) => { const x = lon[(n - 1) / 2] - 4 + h * 0.6, y = lat[(n - 1) / 2] + 0.4; return +(14 * Math.exp(-(((lon[i] - x) / 0.75) ** 2) - ((a - y) / 0.9) ** 2)).toFixed(1); }), temperature_2m: Array.from({ length: 24 }, (_, h) => 24 + 6 * Math.sin(h / 4) + (lon[i] - lon[(n - 1) / 2]) * 2), wind_speed_10m: Array.from({ length: 24 }, (_, h) => 12 + h + (a - lat[(n - 1) / 2]) * 4), wind_direction_10m: Array.from({ length: 24 }, (_, h) => 270 + 25 * Math.sin(lon[i] * 1.3 + h / 3)) } }));
 };
 // La misma jornada para todas, cada ciudad 4° más fría que la anterior; la última, con otra hora local
 const comparison = (url: string) => {
@@ -18,7 +18,7 @@ const comparison = (url: string) => {
 const cors = { 'access-control-allow-origin': '*' };
 test.beforeEach(async ({ context, page }) => {
   const w = sampleWeather();
-  await context.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ json: { version: 8, sources: {}, layers: [{ id: 'fondo', type: 'background', paint: { 'background-color': r.request().url().endsWith('dark') ? '#1b2433' : '#e8ecef' } }] }, headers: cors }));
+  await context.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ json: { version: 8, sources: { tierra: { type: 'geojson', data: { type: 'Polygon', coordinates: [[[-90, -60], [-66, -60], [-66, -10], [-90, -10], [-90, -60]]] } } }, layers: [{ id: 'fondo', type: 'background', paint: { 'background-color': r.request().url().endsWith('dark') ? '#1b2433' : '#e8ecef' } }, { id: 'tierra', type: 'fill', source: 'tierra', paint: { 'fill-color': '#b0b8bf' } }] }, headers: cors }));
   await context.route('https://api.open-meteo.com/**', (r) => r.fulfill({ json: r.request().url().includes('forecast_days=1&') ? comparison(r.request().url()) : r.request().url().includes('forecast_hours') ? storm(r.request().url()) : r.request().url().includes('&current=') ? { current: { temperature_2m: 18.4 } } : w.forecast, headers: cors }));
   await context.route('https://air-quality-api.open-meteo.com/**', (r) => r.fulfill({ json: w.air, headers: cors }));
   await context.route('https://geocoding-api.open-meteo.com/**', (r) => r.fulfill({ json: { results: [{ name: 'San Rafael', admin1: 'Mendoza', country: 'Argentina', latitude: -34.6, longitude: -68.3 }] }, headers: cors }));
@@ -33,7 +33,7 @@ for (const [w, h] of [[320, 568], [390, 844], [768, 1024], [844, 390], [1440, 90
     await expect(page.getByRole('heading', { name: 'Mendoza', exact: true })).toBeVisible();
     await setHour(page, 14);
     await expect(page.getByTestId('temp')).toHaveText('33°');
-    const views = w < 700 ? ['Hoy', 'Datos', '10 días', 'Lluvia'] : [''];
+    const views = w < 700 ? ['Hoy', 'Datos', '10 días', 'Mapa'] : [''];
     for (const v of views) {
       if (v) await page.getByRole('navigation').getByRole('button', { name: v }).click();
       await page.waitForTimeout(1300);
@@ -49,7 +49,7 @@ test('elige día, hora y capa', async ({ page }) => {
   await page.goto('/');
   await setHour(page, 20);
   await expect(page.getByText('Tormenta con granizo').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Viento', exact: true }).click();
+  await page.getByRole('button', { name: 'Viento', exact: true }).first().click();
   await expect(page.getByLabel('Hora del día')).toHaveAttribute('aria-valuetext', /20 h, Viento: 34\skm\/h/);
   await page.getByRole('button', { pressed: false }).filter({ hasText: '%' }).last().click();
   await expect(page.getByTestId('when')).toHaveText('20:00');
@@ -97,10 +97,10 @@ test('avisa el Zonda en Cuyo y no en otras regiones', async ({ page }) => {
 test('muestra cómo avanza la lluvia', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await page.getByRole('navigation').getByRole('button', { name: 'Lluvia' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'Mapa' }).click();
   await expect(page.getByText(/La lluvia llega a Mendoza cerca de las \d+\sh/)).toBeVisible();
-  const time = page.getByTestId('rain-time'), before = await time.textContent();
-  await page.getByRole('button', { name: 'Ver cómo avanza la lluvia' }).click();
+  const time = page.getByTestId('map-time'), before = await time.textContent();
+  await page.getByRole('button', { name: 'Ver las próximas horas' }).click();
   await expect(time).not.toHaveText(before!);
   await page.getByRole('button', { name: 'Pausar' }).click();
   await page.getByLabel('Hora del mapa').fill('6');
@@ -116,6 +116,28 @@ test('muestra cómo avanza la lluvia', async ({ page }) => {
   }, shot.toString('base64'));
   expect(colored).toBeGreaterThan(0.03);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/lluvia.png` });
+});
+
+test('el mapa muestra viento en movimiento y temperatura', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('button', { name: 'Mapa' }).click();
+  const group = page.getByRole('group', { name: 'Qué mostrar en el mapa' }), ink = () => page.getByTestId('streams').evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data; let n = 0, sum = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) { n++; sum = (sum * 31 + i) % 1e9; } return { n, sum }; });
+  await group.getByRole('button', { name: 'Viento' }).click();
+  await expect(page.getByText(/Viento más fuerte en Mendoza: 35\skm\/h/)).toBeVisible();
+  await page.waitForTimeout(1200);
+  const a = await ink(); await page.waitForTimeout(300); const b = await ink();
+  expect(a.n).toBeGreaterThan(500);
+  expect(b.sum).not.toBe(a.sum);
+  // El fondo se dibuja en segundo plano (como las rutas y ciudades reales): la mitad oeste es más oscura
+  await group.getByRole('button', { name: 'Lluvia' }).click();
+  await page.waitForTimeout(500);
+  const shot = await page.locator('.maplibregl-canvas').screenshot();
+  const land = await page.evaluate(async (b64) => { const i = new Image(); i.src = `data:image/png;base64,${b64}`; await i.decode(); const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }).getContext('2d')!; c.drawImage(i, 0, 0); return c.getImageData(20, i.height - 60, 1, 1).data[0]; }, shot.toString('base64'));
+  expect(Math.abs(land - 0xb0)).toBeLessThan(6);
+  if (process.env.SHOTS) for (const n of ['Viento', 'Temperatura']) { await group.getByRole('button', { name: n }).click(); await page.waitForTimeout(1500); await page.screenshot({ path: `${process.env.SHOTS}/mapa-${n}.png` }); }
+  await group.getByRole('button', { name: 'Temperatura' }).click();
+  await expect(page.getByTestId('map-value')).toHaveText('24°');
 });
 
 test('sin servidor de avisos, no muestra la campana', async ({ page }) => {
@@ -189,7 +211,7 @@ test('cambia las unidades en toda la app y las recuerda', async ({ page }) => {
   await page.reload();
   await setHour(page, 14);
   await expect(page.getByTestId('temp')).toHaveText('91°');
-  await page.getByRole('button', { name: 'Viento', exact: true }).click();
+  await page.getByRole('button', { name: 'Viento', exact: true }).first().click();
   await expect(page.getByLabel('Hora del día')).toHaveAttribute('aria-valuetext', /4,4\sm\/s/);
   if (process.env.SHOTS) { await page.waitForTimeout(800); await page.screenshot({ path: `${process.env.SHOTS}/unidades.png` }); }
 });

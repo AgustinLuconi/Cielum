@@ -69,6 +69,26 @@
   .maplibregl-map .maplibregl-ctrl-attrib-button { background-color: #a3b4c7; }
 }
 
+body { overflow-x: clip; }
+button { transition: scale 0.15s ease-out; }
+button:not(.day):active { scale: 0.96; }
+@media (max-width: 699px) {
+  .from-right { animation: from-right 0.32s cubic-bezier(0.2, 0.8, 0.3, 1); }
+  .from-left { animation: from-left 0.32s cubic-bezier(0.2, 0.8, 0.3, 1); }
+}
+@keyframes from-right { from { opacity: 0; transform: translateX(36px); } }
+@keyframes from-left { from { opacity: 0; transform: translateX(-36px); } }
+
+/* Íconos de los próximos días */
+.rays { transform-origin: 14px 14px; animation: spin 24s linear infinite; }
+.drift { animation: drift 3.6s ease-in-out infinite alternate; }
+.drip { stroke-dasharray: 2.5 3; animation: drip 0.9s linear infinite; }
+.spark { animation: spark 3.4s ease-in-out infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes drift { from { transform: translateX(-1px); } to { transform: translateX(1.5px); } }
+@keyframes drip { from { stroke-dashoffset: 5.5; } to { stroke-dashoffset: 0; } }
+@keyframes spark { 0%, 70%, 100% { opacity: 1; } 82% { opacity: 0.45; } }
+
 .sway { transform-origin: 74px 74px; animation: sway 1.6s ease-in-out infinite alternate; }
 .gust { stroke-dasharray: 34 120; animation: gust 2.4s linear infinite; }
 .halo { animation: halo 3s ease-in-out infinite alternate; }

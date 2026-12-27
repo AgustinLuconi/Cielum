@@ -1,14 +1,14 @@
 /* Cielo animado: dibuja en un canvas la hora, las nubes, la lluvia, el viento y la luna reales. */
 type RGB = number[];
 type Point = [number, number];
-export interface SkyState { el: number; x: number; cloud: number; rain: number; snow: number; storm: number; fog: number; wind: number; moon: number; flip: number }
+export interface SkyState { el: number; x: number; cloud: number; rain: number; snow: number; storm: number; fog: number; wind: number; moon: number; flip: number; dust: number }
 
 export function createScene(canvas: HTMLCanvasElement, onInk: (color: string) => void) {
   const ctx = canvas.getContext('2d')!;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const TAU = Math.PI * 2;
   let W = 0, H = 0, raf = 0, last = 0, time = 0, visible = true, ink = '', ready = false;
-  const goal: SkyState = { el: 1, x: .5, cloud: 0, rain: 0, snow: 0, storm: 0, fog: 0, wind: 8, moon: .5, flip: 1 };
+  const goal: SkyState = { el: 1, x: .5, cloud: 0, rain: 0, snow: 0, storm: 0, fog: 0, wind: 8, moon: .5, flip: 1, dust: 0 };
   const cur = { ...goal };
 
   const rgb = (h: string): RGB => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -65,6 +65,7 @@ export function createScene(canvas: HTMLCanvasElement, onInk: (color: string) =>
   }
   function area(p: Point[]) { ctx.beginPath(); ctx.moveTo(0, H); p.forEach(([x, y]) => ctx.lineTo(x, y)); ctx.lineTo(W, H); ctx.closePath(); }
 
+  let intro = 0;
   let bolt: { p: Point[]; a: number } | null = null, nextBolt = 2.5;
   function lightning(dt: number) {
     if (calm.matches || cur.storm < .5) { bolt = null; return; }
@@ -92,6 +93,14 @@ export function createScene(canvas: HTMLCanvasElement, onInk: (color: string) =>
 
     const starA = clamp((-cur.el - .05) / .3) * clamp(1.1 - cur.cloud);
     if (starA > .01) for (const s of stars) { ctx.fillStyle = `rgba(255,255,255,${starA * (.45 + .4 * Math.sin(time * s.v + s.p))})`; ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.s, 0, TAU); ctx.fill(); }
+
+    // cada tanto, una estrella fugaz
+    const fall = (time % 9) / .9, seed = Math.floor(time / 9) * 7.31;
+    if (starA > .4 && fall < 1 && !calm.matches) {
+      const x = W * (.35 + .55 * (seed % 1)) - fall * 130, y = H * (.12 + .25 * ((seed * 1.7) % 1)) + fall * 60;
+      g = ctx.createLinearGradient(x, y, x + 60, y - 28); g.addColorStop(0, `rgba(255,255,255,${starA * Math.sin(Math.PI * fall)})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 60, y - 28); ctx.stroke();
+    }
 
     // sol y luna
     const hide = clamp(1.25 - cur.cloud * .7 - cur.rain * .6), sunA = clamp((cur.el + .12) / .1), px = W * (.1 + .8 * cur.x), py = (e: number) => H * (.8 - .27 * e);
@@ -131,6 +140,17 @@ export function createScene(canvas: HTMLCanvasElement, onInk: (color: string) =>
     ctx.globalAlpha = 1;
     lightning(dt);
 
+    // una bandada, solo de día y con buen tiempo
+    const flock = clamp((day - .5) * 3) * clamp(1 - cur.rain * 4) * clamp(1 - cur.snow * 4) * clamp((50 - cur.wind) / 15) * (1 - cur.dust);
+    if (flock > .02) {
+      const pass = (time / 30 + .12) % 1;
+      ctx.strokeStyle = `rgba(22,44,68,${.75 * flock})`; ctx.lineWidth = 1.7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (let i = 0; i < 7; i++) {
+        const k = i % 2 ? 1 : -1, n = Math.ceil(i / 2), x = pass * (W + 200) - 60 - n * 15, y = H * (.56 - .05 * Math.sin(pass * Math.PI)) + k * n * 7 + Math.sin(time * 1.3 + i) * 2, w = 6.5 - n * .6, f = Math.sin(time * 7 + i * .9) * w * .55;
+        ctx.beginPath(); ctx.moveTo(x - w, y - f); ctx.quadraticCurveTo(x - w * .4, y - w * .35 - f * .2, x, y); ctx.quadraticCurveTo(x + w * .4, y - w * .35 - f * .2, x + w, y - f); ctx.stroke();
+      }
+    }
+
     area(ridges[1]); g = ctx.createLinearGradient(0, H * .76, 0, H * .95); g.addColorStop(0, css(mix(night, [20, 40, 66], .35))); g.addColorStop(1, css(mix(mix(night, [20, 40, 66], .2), low, .22 + dim * .3))); ctx.fillStyle = g; ctx.fill();
 
     if (cur.fog > .02) { g = ctx.createLinearGradient(0, H * .35, 0, H); g.addColorStop(0, css(low, 0)); g.addColorStop(.7, css(low, .8 * cur.fog)); g.addColorStop(1, css(low, .6 * cur.fog)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
@@ -144,6 +164,15 @@ export function createScene(canvas: HTMLCanvasElement, onInk: (color: string) =>
       ctx.bezierCurveTo(t.x + t.w * .7 + sway * .4, y - t.h * .75, t.x + t.w, y - t.h * .35, t.x + t.w * .3, y); ctx.fill();
     }
     area(ridges[2]); ctx.fill();
+
+    // Zonda: tierra en suspensión que cruza la pantalla
+    if (cur.dust > .02) {
+      const d = cur.dust, earth = mix([70, 52, 44], [214, 168, 112], day);
+      g = ctx.createLinearGradient(0, H * .3, 0, H); g.addColorStop(0, css(earth, 0)); g.addColorStop(.6, css(earth, .5 * d)); g.addColorStop(1, css(earth, .72 * d)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      ctx.lineCap = 'round'; ctx.lineWidth = 1.4; ctx.strokeStyle = css(mix(earth, [255, 240, 215], .55), .6 * d); ctx.beginPath();
+      for (let i = 0; i < 70; i++) { const p = drops[i], x = ((p.x + time * (.16 + p.z * .22)) % 1) * (W + 120) - 60, y = H * (.5 + p.y * .48) + Math.sin(time * 2 + p.p) * 5, l = 14 + 30 * p.z; ctx.moveTo(x, y); ctx.quadraticCurveTo(x + l / 2, y - 3 * Math.sin(p.p), x + l, y); }
+      ctx.stroke();
+    }
 
     // lluvia y nieve
     const slant = clamp(cur.wind / 60) * .55 + .06;
@@ -161,7 +190,8 @@ export function createScene(canvas: HTMLCanvasElement, onInk: (color: string) =>
   function frame(now: number) {
     raf = 0; if (!W) return;
     const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; time += dt;
-    const k = calm.matches ? 1 : 1 - Math.exp(-dt * 5);
+    const k = calm.matches ? 1 : 1 - Math.exp(-dt * (intro > 0 ? 2.4 : 5));
+    intro -= dt;
     for (const key of Object.keys(goal) as (keyof SkyState)[]) cur[key] += (goal[key] - cur[key]) * k;
     draw(dt);
     if (!calm.matches) wake();
@@ -178,7 +208,11 @@ export function createScene(canvas: HTMLCanvasElement, onInk: (color: string) =>
   calm.addEventListener('change', wake);
 
   return {
-    set(next: SkyState) { Object.assign(goal, next); if (!ready) { Object.assign(cur, goal); ready = true; } goal.flip = next.flip; cur.flip = next.flip; cur.moon = next.moon; if (W) wake(); },
+    set(next: SkyState) { Object.assign(goal, next); if (!ready) {
+      Object.assign(cur, goal); ready = true;
+      // Al abrir, el sol (o la luna) sube desde el horizonte hasta su lugar
+      if (!calm.matches) { intro = 2; cur.el = goal.el > 0 ? .02 : -.12; cur.x = Math.max(0, goal.x - .3); cur.cloud *= .3; }
+    } goal.flip = next.flip; cur.flip = next.flip; cur.moon = next.moon; if (W) wake(); },
     destroy() { cancelAnimationFrame(raf); W = 0; size.disconnect(); seen.disconnect(); document.removeEventListener('visibilitychange', wake); calm.removeEventListener('change', wake); }
   };
 }

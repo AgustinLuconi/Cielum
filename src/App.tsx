@@ -6,7 +6,7 @@ import { comparable, CompareDialog } from './components/Compare';
 import { Days } from './components/Days';
 import { AlertsDialog, InstallDialog, SearchDialog } from './components/Dialogs';
 import { Hero } from './components/Hero';
-import { RainSection } from './components/RainSection';
+import { MapSection } from './components/MapSection';
 import { Panels } from './components/Panels';
 import { Icon } from './components/ui';
 import { APP_NAME, DEMO } from './config';
@@ -20,7 +20,7 @@ import { clock, dateText, fetchWeather, localNow, sameCity, warning, type City }
 import { findZonda, zondaWhen } from './lib/zonda';
 
 const MENDOZA: City = { name: 'Mendoza', lat: -32.8908, lon: -68.8272 };
-const TABS = [['hoy', 'Hoy'], ['datos', 'Datos'], ['dias', '10 días'], ['mapa', 'Lluvia']] as const;
+const TABS = [['hoy', 'Hoy'], ['datos', 'Datos'], ['dias', '10 días'], ['mapa', 'Mapa']] as const;
 const SHOWN = TABS.filter(([id]) => !(DEMO && id === 'mapa')); // la vista previa no tiene conexión para el mapa
 
 export function App() {
@@ -29,6 +29,7 @@ export function App() {
   const [choice, setChoice] = useStored('cielum.units', METRIC);
   const units = useMemo(() => makeUnits(choice), [choice.temp, choice.wind]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('hoy');
+  const [turn, setTurn] = useState(''); // de qué lado entra la pestaña
   const [chosen, setChosen] = useState<{ date: string; hour: number } | null>(null); // null = ahora
   const [dialog, setDialog] = useState<'' | 'search' | 'install' | 'alerts' | 'compare'>('');
   const now = useNow(), install = useInstall(() => setDialog('install')), push = usePush();
@@ -44,10 +45,13 @@ export function App() {
   const pick = chosen && dates.includes(chosen.date) ? chosen : { date: local.slice(0, 10), hour: Number(local.slice(11, 13)) };
   const day = Math.max(0, dates.indexOf(pick.date)), view = makeView(weather, city, day, pick.hour);
   const zonda = findZonda(f, city, local);
+  const shown = `${pick.date}T${clock(pick.hour)}`;
+  if (zonda && shown >= zonda.start && shown <= zonda.end) view.sky.dust = 1;
   const zondaText = zonda ? `Posible Zonda ${zondaWhen(zonda, local)}` : '', next = warning(f, local, units.speedText); // next: próximas 24 horas
   const alerts = (zonda?.start.startsWith(local.slice(0, 10)) ? [zondaText, next] : [next, zondaText]).filter(Boolean);
   const status = DEMO ? 'Vista previa con datos de ejemplo' : sample ? 'No se pudo conectar. Estos son datos de ejemplo.' : failed ? `Sin conexión. Último dato: ${new Date(q.dataUpdatedAt).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '';
-  const show = (t: string) => (tab === t ? '' : 'max-md:hidden');
+  const show = (t: string) => (tab === t ? turn : 'max-md:hidden');
+  const go = (next: typeof tab) => { if (next === tab) return; const place = (t: string) => TABS.findIndex(([x]) => x === t); setTurn(place(next) > place(tab) ? 'from-right' : 'from-left'); setTab(next); scrollTo(0, 0); };
 
   return (
     <UnitsContext value={units}>
@@ -70,15 +74,15 @@ export function App() {
       </section>
       {!DEMO && (
         <section className={`flex flex-col px-5 pt-[calc(20px+env(safe-area-inset-top))] pb-5 max-md:min-h-[calc(100dvh-63px-env(safe-area-inset-bottom))] md:px-[clamp(20px,3vw,40px)] md:pt-3 md:pb-8 ${show('mapa')}`}>
-          <h2 className="num mb-1 text-[28px]">Mapa de lluvia</h2>
-          <RainSection city={city} offset={f.utc_offset_seconds} />
+          <h2 className="num mb-1 text-[28px]">Mapa del tiempo</h2>
+          <MapSection city={city} offset={f.utc_offset_seconds} />
         </section>
       )}
       <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-10 grid auto-cols-fr grid-flow-col border-t border-line bg-fondo px-3 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom))] md:hidden">
         {SHOWN.map(([id, name]) => (
-          <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); scrollTo(0, 0); }} className="small relative h-[50px] font-semibold text-mute transition-colors aria-[current]:font-bold aria-[current]:text-azul">
+          <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)} className="small relative h-[50px] font-semibold text-mute transition-colors aria-[current]:font-bold aria-[current]:text-azul">
             {tab === id && <motion.i layoutId="tab" className="absolute inset-0 rounded-[14px] bg-celeste" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
-            <span className="relative grid justify-items-center"><Icon name={id} size={22} />{name}</span>
+            <span className="relative grid justify-items-center"><motion.span key={String(tab === id)} initial={tab === id ? { scale: 0.7, y: 3 } : false} animate={{ scale: 1, y: 0 }} transition={{ type: 'spring', stiffness: 500, damping: 14 }}><Icon name={id} size={22} /></motion.span>{name}</span>
           </button>
         ))}
       </nav>
