@@ -3,13 +3,14 @@ import { motion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { Clock } from './components/Clock';
 import { Days } from './components/Days';
-import { InstallDialog, SearchDialog } from './components/Dialogs';
+import { AlertsDialog, InstallDialog, SearchDialog } from './components/Dialogs';
 import { Hero } from './components/Hero';
 import { RainSection } from './components/RainSection';
 import { Panels } from './components/Panels';
 import { Icon } from './components/ui';
 import { APP_NAME, DEMO } from './config';
 import { useInstall, useNow, useStored } from './lib/hooks';
+import { usePush } from './lib/push';
 import { sampleWeather } from './lib/sample';
 import { makeView } from './lib/view';
 import { clock, dateText, fetchWeather, localNow, sameCity, warning, type City } from './lib/weather';
@@ -24,8 +25,8 @@ export function App() {
   const [saved, setSaved] = useStored<City[]>('cielum.saved', []);
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('hoy');
   const [chosen, setChosen] = useState<{ date: string; hour: number } | null>(null); // null = ahora
-  const [dialog, setDialog] = useState<'' | 'search' | 'install'>('');
-  const now = useNow(), install = useInstall(() => setDialog('install'));
+  const [dialog, setDialog] = useState<'' | 'search' | 'install' | 'alerts'>('');
+  const now = useNow(), install = useInstall(() => setDialog('install')), push = usePush();
 
   const q = useQuery({ queryKey: ['weather', city.lat, city.lon], queryFn: ({ signal }) => fetchWeather(city, signal), enabled: !DEMO, staleTime: 15 * 60_000, refetchInterval: 15 * 60_000 });
   const failed = DEMO || q.isError || q.fetchStatus === 'paused';
@@ -46,7 +47,7 @@ export function App() {
   return (
     <div className="min-h-dvh max-md:pb-[calc(63px+env(safe-area-inset-bottom))] md:grid md:grid-cols-[minmax(330px,5fr)_minmax(0,6fr)] md:grid-rows-[auto_auto_1fr] md:items-start xl:grid-cols-[minmax(380px,30fr)_minmax(0,42fr)_minmax(360px,28fr)] xl:grid-rows-[auto_1fr]">
       <main className={`flex min-h-[calc(100dvh-63px-env(safe-area-inset-bottom))] flex-col border-line md:sticky md:top-[min(0px,calc(100vh-760px))] md:row-span-3 md:h-[max(100vh,760px)] md:min-h-0 md:border-r xl:row-span-2 ${show('hoy')}`}>
-        <Hero view={view} city={city.name} status={status} onRetry={failed && !DEMO ? () => void q.refetch() : undefined} onSearch={DEMO ? undefined : () => setDialog('search')} onInstall={DEMO ? undefined : install} />
+        <Hero view={view} city={city.name} status={status} onRetry={failed && !DEMO ? () => void q.refetch() : undefined} onSearch={DEMO ? undefined : () => setDialog('search')} onInstall={DEMO ? undefined : install} onAlerts={push && (() => setDialog('alerts'))} alertsOn={!!push?.city} />
         <Clock view={view} alerts={alerts} onHour={(hour) => setChosen({ date: pick.date, hour })} />
       </main>
       <section className={`px-5 pt-[calc(20px+env(safe-area-inset-top))] pb-4 md:px-[clamp(20px,3vw,40px)] md:pt-7 xl:row-span-2 ${show('datos')}`}>
@@ -75,6 +76,7 @@ export function App() {
         ))}
       </nav>
       {dialog === 'search' && <SearchDialog saved={saved} current={city} onToggle={(c) => setSaved(saved.some((s) => sameCity(s, c)) ? saved.filter((s) => !sameCity(s, c)) : [...saved, c])} onClose={() => setDialog('')} onPick={(c) => { setCity(c); setChosen(null); setDialog(''); }} />}
+      {dialog === 'alerts' && push && <AlertsDialog push={push} city={city} onClose={() => setDialog('')} onInstall={install && (() => setDialog('install'))} />}
       {dialog === 'install' && <InstallDialog onClose={() => setDialog('')} />}
     </div>
   );

@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => ({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
       includeAssets: ['icons/*.png'],
-      workbox: { globPatterns: ['**/*.{js,css,html,png,woff2}'], globIgnores: ['**/*vietnamese*', '**/RainMap*', '**/maplibre*'], maximumFileSizeToCacheInBytes: 1_000_000 },
+      workbox: { importScripts: ['push-sw.js'], globPatterns: ['**/*.{js,css,html,png,woff2}'], globIgnores: ['**/*vietnamese*', '**/RainMap*', '**/maplibre*', 'push-sw.js'], maximumFileSizeToCacheInBytes: 1_000_000 },
       manifest: {
         id: './', name: 'Cielum', short_name: 'Cielum', lang: 'es-AR',
         description: 'Todos los datos del clima, hora por hora, para cualquier ciudad.',
@@ -26,5 +26,5 @@ export default defineConfig(({ mode }) => ({
       },
     }),
   ],
-  test: { include: ['src/**/*.test.ts'] },
+  test: { include: ['{src,server}/**/*.test.ts'] },
 }));

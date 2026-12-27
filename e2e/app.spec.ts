@@ -109,6 +109,59 @@ test('muestra cómo avanza la lluvia', async ({ page }) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/lluvia.png` });
 });
 
+test('sin servidor de avisos, no muestra la campana', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Ciudades' })).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('button', { name: /avisos/i })).toHaveCount(0);
+});
+
+test('activa, cambia de ciudad y desactiva los avisos', async ({ page, context }) => {
+  const calls: { method: string; body: { city?: { name: string }; endpoint?: string } }[] = [];
+  await context.route('**/api/key', (r) => r.fulfill({ json: { key: 'clave' } }));
+  await context.route('**/api/subscribe', (r) => { calls.push({ method: r.request().method(), body: r.request().postDataJSON() }); return r.fulfill({ json: { ok: true } }); });
+  // El navegador de pruebas no llega al servicio de avisos de Google: se simula esa parte
+  await page.addInitScript(() => {
+    let on = localStorage.getItem('falso') === '1';
+    const set = (v: boolean) => { on = v; localStorage.setItem('falso', v ? '1' : '0'); };
+    const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: { p256dh: 'p', auth: 'a' } }), unsubscribe: async () => { set(false); return true; } };
+    PushManager.prototype.getSubscription = async () => (on ? sub : null) as unknown as PushSubscription;
+    PushManager.prototype.subscribe = async () => { set(true); return sub as unknown as PushSubscription; };
+    Notification.requestPermission = async () => 'granted';
+    Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+  });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  await page.getByRole('button', { name: 'Activar avisos' }).click();
+  if (process.env.SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.SHOTS}/avisos.png` }); }
+  await page.getByRole('button', { name: 'Activar para Mendoza' }).click();
+  await expect(page.getByText('Activos para Mendoza')).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar' }).click();
+  await page.getByRole('button', { name: 'Ciudades' }).click();
+  await page.getByLabel('Buscar otra ciudad').fill('San Raf');
+  await page.getByRole('button', { name: /San Rafael/ }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Avisos activados' }).click();
+  if (process.env.SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.SHOTS}/avisos2.png` }); }
+  await page.getByRole('button', { name: 'Cambiar a San Rafael' }).click();
+  await expect(page.getByText('Activos para San Rafael')).toBeVisible();
+  await page.getByRole('button', { name: 'Desactivar avisos' }).click();
+  await expect(page.getByRole('button', { name: 'Activar para San Rafael' })).toBeVisible();
+  expect(calls.map((c) => `${c.method} ${c.body.city?.name ?? c.body.endpoint}`)).toEqual(['POST Mendoza', 'POST San Rafael', 'DELETE https://fcm.googleapis.com/fcm/send/x']);
+});
+
+test('muestra el aviso que llega con la app instalada', async ({ page, context, baseURL }) => {
+  await context.grantPermissions(['notifications']);
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  const cdp = await context.newCDPSession(page);
+  const id = new Promise<string>((ok) => cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations: [r] }) => r && ok(r.registrationId)));
+  await cdp.send('ServiceWorker.enable');
+  await cdp.send('ServiceWorker.deliverPushMessage', { origin: baseURL!, registrationId: await id, data: JSON.stringify({ title: 'Posible viento Zonda', body: 'Mendoza: hoy', tag: 'zonda:1' }) });
+  await expect.poll(() => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => `${n.title} | ${n.body} | ${n.tag}`))).toEqual(['Posible viento Zonda | Mendoza: hoy | zonda:1']);
+});
+
 test('modo oscuro', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.setViewportSize({ width: 1440, height: 900 });

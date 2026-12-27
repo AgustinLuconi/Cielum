@@ -74,6 +74,9 @@ export function dayValues<K extends string>(s: Series<K>, key: K, date: string):
   return out;
 }
 
+/** "hoy a las 20 h" */
+export const whenText = (iso: string, now: string) => `${iso.slice(0, 10) === now.slice(0, 10) ? 'hoy' : 'mañana'} a las ${Number(iso.slice(11, 13))}\u00a0h`;
+
 /** El aviso más importante de las próximas 24 horas */
 export function warning({ hourly: h }: Forecast, now: string): string {
   const start = h.time.findIndex((t) => t.slice(0, 13) >= now.slice(0, 13));
@@ -82,7 +85,7 @@ export function warning({ hourly: h }: Forecast, now: string): string {
     for (let i = start; i < Math.min(start + 24, h.time.length); i++) { const v = h[key][i]; if (has(v) && test(v)) return i; }
     return -1;
   };
-  const when = (i: number) => `${h.time[i].slice(0, 10) === now.slice(0, 10) ? 'hoy ' : 'mañana '}a las ${Number(h.time[i].slice(11, 13))}\u00a0h`;
+  const when = (i: number) => whenText(h.time[i], now);
   let i: number;
   if ((i = find('weather_code', isHail)) >= 0) return `Tormenta y posible granizo ${when(i)}`;
   if ((i = find('weather_code', (c) => c === 95)) >= 0) return `Posible tormenta ${when(i)}`;

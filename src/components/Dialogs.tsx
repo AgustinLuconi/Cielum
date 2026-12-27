@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { isApple, type Push } from '../lib/push';
 import { fetchCurrent, has, num, sameCity, searchCities, type City } from '../lib/weather';
 import { Icon, IconButton } from './ui';
 
@@ -58,12 +59,33 @@ export function SearchDialog({ saved, current, onClose, onPick, onToggle }: { sa
 }
 
 export function InstallDialog({ onClose }: { onClose: () => void }) {
-  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
+  const ua = navigator.userAgent, ios = isApple();
   return (
     <Dialog title="Instalar Cielum" onClose={onClose}>
       {ios ? <ol className="list-decimal space-y-1 pl-5"><li>Tocá el botón Compartir del navegador.</li><li>Elegí «Agregar a inicio».</li><li>Confirmá con «Agregar».</li></ol>
         : /Android/.test(ua) ? <ol className="list-decimal space-y-1 pl-5"><li>Abrí el menú del navegador (los tres puntos).</li><li>Elegí «Instalar app» o «Agregar a la pantalla principal».</li></ol>
           : <div className="space-y-2"><p><b>Chrome o Edge:</b> hacé clic en el ícono de instalar, a la derecha de la barra de direcciones.</p><p><b>Safari en Mac:</b> menú Archivo, «Agregar al Dock».</p></div>}
+    </Dialog>
+  );
+}
+
+const main = 'mt-4 min-h-12 w-full rounded-lg bg-azul px-4 font-bold text-fondo disabled:opacity-60';
+export function AlertsDialog({ push, city, onClose, onInstall }: { push: Push; city: City; onClose: () => void; onInstall?: () => void }) {
+  const place = (c: City) => (c.name === 'Mi ubicación' ? 'tu ubicación' : c.name);
+  return (
+    <Dialog title="Avisos en este dispositivo" onClose={onClose}>
+      <p>Te avisamos si se espera tormenta, granizo, ráfagas fuertes o Zonda, aunque la app esté cerrada.</p>
+      {!push.supported ? (isApple() && onInstall
+        ? <><p className="mt-3 text-mute">En iPhone y iPad primero hay que instalar la app. Después abrila desde la pantalla de inicio y volvé a tocar la campana.</p><button type="button" onClick={onInstall} className={main}>Cómo instalarla</button></>
+        : <p className="mt-3 text-mute">Este navegador no permite recibir avisos. Probá con Chrome, Edge o Firefox actualizados.</p>)
+        : push.denied ? <p className="mt-3 text-mute">Los avisos están bloqueados para Cielum. Permitilos en los ajustes del navegador y volvé a abrir la app.</p>
+          : push.city ? <>
+            <p className="mt-3 flex items-center gap-2 font-semibold text-azul"><Icon name="bell" size={20} filled />Activos para {place(push.city)}</p>
+            {!sameCity(push.city, city) && <button type="button" disabled={push.busy} onClick={() => void push.enable(city)} className={main}>Cambiar a {place(city)}</button>}
+            <button type="button" disabled={push.busy} onClick={() => void push.disable()} className="mt-2 min-h-12 w-full font-semibold text-mute">Desactivar avisos</button>
+          </> : <button type="button" disabled={push.busy} onClick={() => void push.enable(city)} className={main}>{push.busy ? 'Activando…' : `Activar para ${place(city)}`}</button>}
+      {push.error && <p role="alert" className="mt-3 font-semibold text-(--temp)">{push.error}</p>}
+      <p className="note mt-4">Guardamos la ciudad, con una precisión de 1 km, y el código que usa tu navegador para recibir avisos. Se borran al desactivarlos. No reemplazan las alertas oficiales.</p>
     </Dialog>
   );
 }

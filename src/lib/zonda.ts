@@ -1,4 +1,4 @@
-import { has, type City, type Forecast, type HourKey, type Num } from './weather';
+import { has, type City, type Forecast, type HourKey, type Num } from './weather.js'; // la extensión hace falta en el servidor
 
 /*
  * Señales de viento Zonda en superficie, inspiradas en el "método de los tres puntos" que usan los

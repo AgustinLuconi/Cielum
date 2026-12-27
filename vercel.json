@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "schedules": {
+    "avisos": { "schedule": "5 * * * *", "path": "/api/check", "requestMethod": "GET" }
+  }
+}

@@ -13,8 +13,8 @@ function Temperature({ value }: { value: number }) {
   return <motion.span>{text}</motion.span>;
 }
 
-interface Props { view: View; city: string; status: string; onRetry?: () => void; onSearch?: () => void; onInstall?: () => void }
-export function Hero({ view, city, status, onRetry, onSearch, onInstall }: Props) {
+interface Props { view: View; city: string; status: string; onRetry?: () => void; onSearch?: () => void; onInstall?: () => void; onAlerts?: () => void; alertsOn?: boolean }
+export function Hero({ view, city, status, onRetry, onSearch, onInstall, onAlerts, alertsOn }: Props) {
   const [ink, setInk] = useState('#0E2238');
   const { at, date, hour, daily } = view, temp = at('temperature_2m');
   const now = localNow(view.f).slice(0, 13) === `${date}T${clock(hour).slice(0, 2)}`;
@@ -27,6 +27,7 @@ export function Hero({ view, city, status, onRetry, onSearch, onInstall }: Props
             <h1 className="text-xl/[1.2] font-bold wrap-anywhere">{city}</h1>
             <div>{dateText(date, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
           </div>
+          {onAlerts && <IconButton name="bell" label={alertsOn ? 'Avisos activados' : 'Activar avisos'} filled={alertsOn} onClick={onAlerts} />}
           {onInstall && <IconButton name="install" label="Instalar la app" onClick={onInstall} />}
           {onSearch && <IconButton name="search" label="Ciudades" onClick={onSearch} />}
         </div>
