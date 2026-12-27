@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { Clock } from './components/Clock';
+import { comparable, CompareDialog } from './components/Compare';
 import { Days } from './components/Days';
 import { AlertsDialog, InstallDialog, SearchDialog } from './components/Dialogs';
 import { Hero } from './components/Hero';
@@ -9,9 +10,11 @@ import { RainSection } from './components/RainSection';
 import { Panels } from './components/Panels';
 import { Icon } from './components/ui';
 import { APP_NAME, DEMO } from './config';
+import { UnitPicker } from './components/UnitPicker';
 import { useInstall, useNow, useStored } from './lib/hooks';
 import { usePush } from './lib/push';
 import { sampleWeather } from './lib/sample';
+import { makeUnits, METRIC, UnitsContext } from './lib/units';
 import { makeView } from './lib/view';
 import { clock, dateText, fetchWeather, localNow, sameCity, warning, type City } from './lib/weather';
 import { findZonda, zondaWhen } from './lib/zonda';
@@ -23,9 +26,11 @@ const SHOWN = TABS.filter(([id]) => !(DEMO && id === 'mapa')); // la vista previ
 export function App() {
   const [city, setCity] = useStored('cielum.city', MENDOZA);
   const [saved, setSaved] = useStored<City[]>('cielum.saved', []);
+  const [choice, setChoice] = useStored('cielum.units', METRIC);
+  const units = useMemo(() => makeUnits(choice), [choice.temp, choice.wind]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('hoy');
   const [chosen, setChosen] = useState<{ date: string; hour: number } | null>(null); // null = ahora
-  const [dialog, setDialog] = useState<'' | 'search' | 'install' | 'alerts'>('');
+  const [dialog, setDialog] = useState<'' | 'search' | 'install' | 'alerts' | 'compare'>('');
   const now = useNow(), install = useInstall(() => setDialog('install')), push = usePush();
 
   const q = useQuery({ queryKey: ['weather', city.lat, city.lon], queryFn: ({ signal }) => fetchWeather(city, signal), enabled: !DEMO, staleTime: 15 * 60_000, refetchInterval: 15 * 60_000 });
@@ -39,12 +44,13 @@ export function App() {
   const pick = chosen && dates.includes(chosen.date) ? chosen : { date: local.slice(0, 10), hour: Number(local.slice(11, 13)) };
   const day = Math.max(0, dates.indexOf(pick.date)), view = makeView(weather, city, day, pick.hour);
   const zonda = findZonda(f, city, local);
-  const zondaText = zonda ? `Posible Zonda ${zondaWhen(zonda, local)}` : '', next = warning(f, local); // next: próximas 24 horas
+  const zondaText = zonda ? `Posible Zonda ${zondaWhen(zonda, local)}` : '', next = warning(f, local, units.speedText); // next: próximas 24 horas
   const alerts = (zonda?.start.startsWith(local.slice(0, 10)) ? [zondaText, next] : [next, zondaText]).filter(Boolean);
   const status = DEMO ? 'Vista previa con datos de ejemplo' : sample ? 'No se pudo conectar. Estos son datos de ejemplo.' : failed ? `Sin conexión. Último dato: ${new Date(q.dataUpdatedAt).toLocaleString('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '';
   const show = (t: string) => (tab === t ? '' : 'max-md:hidden');
 
   return (
+    <UnitsContext value={units}>
     <div className="min-h-dvh max-md:pb-[calc(63px+env(safe-area-inset-bottom))] md:grid md:grid-cols-[minmax(330px,5fr)_minmax(0,6fr)] md:grid-rows-[auto_auto_1fr] md:items-start xl:grid-cols-[minmax(380px,30fr)_minmax(0,42fr)_minmax(360px,28fr)] xl:grid-rows-[auto_1fr]">
       <main className={`flex min-h-[calc(100dvh-63px-env(safe-area-inset-bottom))] flex-col border-line md:sticky md:top-[min(0px,calc(100vh-760px))] md:row-span-3 md:h-[max(100vh,760px)] md:min-h-0 md:border-r xl:row-span-2 ${show('hoy')}`}>
         <Hero view={view} city={city.name} status={status} onRetry={failed && !DEMO ? () => void q.refetch() : undefined} onSearch={DEMO ? undefined : () => setDialog('search')} onInstall={DEMO ? undefined : install} onAlerts={push && (() => setDialog('alerts'))} alertsOn={!!push?.city} />
@@ -52,7 +58,8 @@ export function App() {
       </main>
       <section className={`px-5 pt-[calc(20px+env(safe-area-inset-top))] pb-4 md:px-[clamp(20px,3vw,40px)] md:pt-7 xl:row-span-2 ${show('datos')}`}>
         <h2 className="num text-[28px]">Todos los datos</h2>
-        <p className="mt-1 mb-5 text-mute">{city.name}, {dateText(view.date, { weekday: 'long', day: 'numeric' }).toLowerCase()} a las {clock(pick.hour)}</p>
+        <p className="mt-1 mb-3 text-mute">{city.name}, {dateText(view.date, { weekday: 'long', day: 'numeric' }).toLowerCase()} a las {clock(pick.hour)}</p>
+        <UnitPicker value={choice} onChange={setChoice} />
         <Panels view={view} from={view.date === local.slice(0, 10) ? Number(local.slice(11, 13)) : 0} zonda={zonda} now={local} />
       </section>
       <section className={`px-5 pt-[calc(20px+env(safe-area-inset-top))] pb-7 md:px-[clamp(20px,3vw,40px)] md:pt-3 xl:pt-7 ${show('dias')}`}>
@@ -75,9 +82,11 @@ export function App() {
           </button>
         ))}
       </nav>
-      {dialog === 'search' && <SearchDialog saved={saved} current={city} onToggle={(c) => setSaved(saved.some((s) => sameCity(s, c)) ? saved.filter((s) => !sameCity(s, c)) : [...saved, c])} onClose={() => setDialog('')} onPick={(c) => { setCity(c); setChosen(null); setDialog(''); }} />}
+      {dialog === 'search' && <SearchDialog onCompare={() => setDialog('compare')} saved={saved} current={city} onToggle={(c) => setSaved(saved.some((s) => sameCity(s, c)) ? saved.filter((s) => !sameCity(s, c)) : [...saved, c])} onClose={() => setDialog('')} onPick={(c) => { setCity(c); setChosen(null); setDialog(''); }} />}
+      {dialog === 'compare' && <CompareDialog cities={comparable(city, saved)} onClose={() => setDialog('')} />}
       {dialog === 'alerts' && push && <AlertsDialog push={push} city={city} onClose={() => setDialog('')} onInstall={install && (() => setDialog('install'))} />}
       {dialog === 'install' && <InstallDialog onClose={() => setDialog('')} />}
     </div>
+    </UnitsContext>
   );
 }

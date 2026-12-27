@@ -1,14 +1,15 @@
 import { animate, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { CURVE_H, curvePath } from '../lib/curve';
+import { useUnits } from '../lib/units';
 import type { View } from '../lib/view';
 import { has, num, type HourKey } from '../lib/weather';
 import { Icon, Stat } from './ui';
 
 const LAYERS: { id: HourKey; name: string; color: string; unit: string; lo?: number; hi?: number }[] = [
-  { id: 'temperature_2m', name: 'Temp.', color: 'var(--temp)', unit: '°' },
+  { id: 'temperature_2m', name: 'Temp.', color: 'var(--temp)', unit: '' },
   { id: 'precipitation_probability', name: 'Lluvia', color: 'var(--lluvia)', unit: ' %', lo: 0, hi: 100 },
-  { id: 'wind_speed_10m', name: 'Viento', color: 'var(--viento)', unit: ' km/h', lo: 0, hi: 30 },
+  { id: 'wind_speed_10m', name: 'Viento', color: 'var(--viento)', unit: '', lo: 0, hi: 30 },
   { id: 'uv_index', name: 'UV', color: 'var(--uv)', unit: '', lo: 0, hi: 11 },
 ];
 
@@ -47,6 +48,7 @@ function Curve({ values, hour, label, text, onHour }: { values: number[]; hour: 
 }
 
 export function Clock({ view, alerts, onHour }: { view: View; alerts: string[]; onHour: (h: number) => void }) {
+  const units = useUnits();
   const [id, setId] = useState<HourKey>('temperature_2m');
   const layer = LAYERS.find((l) => l.id === id)!, raw = view.values(id), real = raw.filter(has), { at, hour } = view;
   const lo = layer.lo ?? Math.min(...real) - 4, hi = Math.max(layer.hi ?? -99, ...real);
@@ -59,10 +61,10 @@ export function Clock({ view, alerts, onHour }: { view: View; alerts: string[]; 
           </button>
         ))}
       </div>
-      <Curve values={raw.map((v) => (has(v) ? (v - lo) / (hi - lo || 1) : 0))} hour={hour} label={layer.name} text={`${num(raw[hour])}${has(raw[hour]) ? layer.unit : ''}`} onHour={onHour} />
+      <Curve values={raw.map((v) => (has(v) ? (v - lo) / (hi - lo || 1) : 0))} hour={hour} label={layer.name} text={id === 'temperature_2m' ? units.temp(raw[hour]) : id === 'wind_speed_10m' ? units.speedText(raw[hour]) : `${num(raw[hour])}${has(raw[hour]) ? layer.unit : ''}`} onHour={onHour} />
       <div className="grid grid-cols-4 gap-2">
         <Stat label="Humedad" value={num(at('relative_humidity_2m'))} unit="%" />
-        <Stat label="Viento" value={num(at('wind_speed_10m'))} unit="km/h" />
+        <Stat label="Viento" value={units.speed(at('wind_speed_10m'))} unit={units.windUnit} />
         <Stat label="Lluvia" value={num(at('precipitation_probability'))} unit="%" />
         <Stat label="Índice UV" value={num(at('uv_index'))} />
       </div>

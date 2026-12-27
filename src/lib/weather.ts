@@ -42,6 +42,21 @@ export async function fetchCurrent(cities: City[], signal?: AbortSignal): Promis
   return [r].flat().map((x) => x.current.temperature_2m);
 }
 
+const COMPARED = ['temperature_2m', 'precipitation_probability', 'wind_speed_10m'] as const;
+export interface Compared {
+  utc_offset_seconds: number;
+  current: { time: string; temperature_2m: Num };
+  hourly: Series<(typeof COMPARED)[number]>;
+  daily: Record<'temperature_2m_max' | 'temperature_2m_min' | 'precipitation_probability_max' | 'wind_speed_10m_max' | 'uv_index_max', Num[]>;
+}
+/** El día de hoy de varias ciudades, cada una en su hora local */
+export async function fetchComparison(cities: City[], signal?: AbortSignal): Promise<Compared[]> {
+  const r = await json<Compared | Compared[]>(`https://api.open-meteo.com/v1/forecast?latitude=${cities.map((c) => c.lat)}&longitude=${cities.map((c) => c.lon)}&timezone=auto&forecast_days=1&current=temperature_2m&hourly=${COMPARED}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max,uv_index_max`, signal);
+  const list = [r].flat();
+  if (list.length !== cities.length) throw new Error('Comparación incompleta');
+  return list;
+}
+
 export async function searchCities(q: string, signal?: AbortSignal): Promise<Place[]> {
   interface Hit { name: string; admin1?: string; country?: string; latitude: number; longitude: number }
   const { results = [] } = await json<{ results?: Hit[] }>(`https://geocoding-api.open-meteo.com/v1/search?count=8&language=es&name=${encodeURIComponent(q)}`, signal);
@@ -78,7 +93,7 @@ export function dayValues<K extends string>(s: Series<K>, key: K, date: string):
 export const whenText = (iso: string, now: string) => `${iso.slice(0, 10) === now.slice(0, 10) ? 'hoy' : 'mañana'} a las ${Number(iso.slice(11, 13))}\u00a0h`;
 
 /** El aviso más importante de las próximas 24 horas */
-export function warning({ hourly: h }: Forecast, now: string): string {
+export function warning({ hourly: h }: Forecast, now: string, speedText = (v: Num) => `${num(v)} km/h`): string {
   const start = h.time.findIndex((t) => t.slice(0, 13) >= now.slice(0, 13));
   if (start < 0) return '';
   const find = (key: HourKey, test: (v: number) => boolean) => {
@@ -89,7 +104,7 @@ export function warning({ hourly: h }: Forecast, now: string): string {
   let i: number;
   if ((i = find('weather_code', isHail)) >= 0) return `Tormenta y posible granizo ${when(i)}`;
   if ((i = find('weather_code', (c) => c === 95)) >= 0) return `Posible tormenta ${when(i)}`;
-  if ((i = find('wind_gusts_10m', (g) => g >= 70)) >= 0) return `Ráfagas de ${num(h.wind_gusts_10m[i])} km/h ${when(i)}`;
+  if ((i = find('wind_gusts_10m', (g) => g >= 70)) >= 0) return `Ráfagas de ${speedText(h.wind_gusts_10m[i])} ${when(i)}`;
   if ((i = find('temperature_2m', (t) => t >= 38)) >= 0) return `Calor extremo ${when(i)}`;
   if ((i = find('temperature_2m', (t) => t <= 0)) >= 0) return `Posible helada ${when(i)}`;
   return '';

@@ -1,6 +1,7 @@
 import { motion, useReducedMotion } from 'motion/react';
 import { useRef } from 'react';
 import { moonLight, moonName } from '../lib/moon';
+import { useUnits } from '../lib/units';
 import type { View } from '../lib/view';
 import { describe, has, isHail, num, pick, uvLevel, type Num } from '../lib/weather';
 import type { Zonda } from '../lib/zonda';
@@ -70,6 +71,7 @@ function SunMoon({ view: { rise, set, hour, moon, flip, daily } }: { view: View 
 
 export function Panels({ view, from: start, zonda, now }: { view: View; from: number; zonda: Zonda | null; now: string }) {
   const { at, airAt, values, daily, hour } = view;
+  const units = useUnits();
   const wind = at('wind_speed_10m'), from = at('wind_direction_10m'), side = has(from) ? DIRECTIONS[Math.round(from / 45) % 8] : '';
   const gusts = values('wind_gusts_10m'), known = gusts.filter(has), top = known.length ? Math.max(...known) : null;
   const pressure = values('pressure_msl'), p = pressure[hour], before = pressure[Math.max(0, hour - 3)], trend = has(p) && has(before) ? p - before : 0;
@@ -79,19 +81,19 @@ export function Panels({ view, from: start, zonda, now }: { view: View; from: nu
       {zonda && <ZondaPanel zonda={zonda} now={now} />}
       <GoOut view={view} from={start} />
       <Panel title="Temperatura y humedad" tint="var(--temp-fondo)">
-        <ScaleRow name="Temperatura" value={at('temperature_2m')} unit="°" percent={heat} gradient={HEAT} />
-        <ScaleRow name="Sensación térmica" value={at('apparent_temperature')} unit="°" percent={heat} gradient={HEAT} />
+        <ScaleRow name="Temperatura" value={at('temperature_2m')} text={units.temp(at('temperature_2m'))} percent={heat} gradient={HEAT} />
+        <ScaleRow name="Sensación térmica" value={at('apparent_temperature')} text={units.temp(at('apparent_temperature'))} percent={heat} gradient={HEAT} />
         <ScaleRow name="Humedad relativa" value={at('relative_humidity_2m')} unit=" %" percent={(v) => v} gradient={WET} />
-        <ScaleRow name="Punto de rocío" value={at('dew_point_2m')} unit="°" percent={heat} gradient={HEAT} />
+        <ScaleRow name="Punto de rocío" value={at('dew_point_2m')} text={units.temp(at('dew_point_2m'))} percent={heat} gradient={HEAT} />
       </Panel>
       <Panel title="Viento" tint="var(--viento-fondo)">
         <div className="mt-3 flex flex-wrap items-center gap-4">
           <Compass from={from} speed={wind ?? 0} name={side} />
           <div className="flex-[1_1_165px] space-y-1.5">
-            <p className="num text-4xl/none">{num(wind)} <span className="text-base font-medium">km/h</span></p>
+            <p className="num text-4xl/none">{units.speed(wind)} <span className="text-base font-medium">{units.windUnit}</span></p>
             {side && <p className="note">Sopla del {side} ({num(from)}°)</p>}
-            <p>Ráfagas: <b>{num(at('wind_gusts_10m'))} km/h</b></p>
-            {has(top) && <p>Más fuerte: <b>{num(top)} km/h, {gusts.indexOf(top)}&nbsp;h</b></p>}
+            <p>Ráfagas: <b>{units.speedText(at('wind_gusts_10m'))}</b></p>
+            {has(top) && <p>Más fuerte: <b>{units.speedText(top)}, {gusts.indexOf(top)}&nbsp;h</b></p>}
           </div>
         </div>
       </Panel>

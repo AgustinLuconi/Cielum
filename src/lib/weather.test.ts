@@ -4,6 +4,7 @@ import { moonFlip, moonLight, moonName, moonPhase } from './moon';
 import { goOut } from './outdoor';
 import { rainColor, rainGrid, rainText, SIDE, type Rain } from './rain';
 import { sampleWeather } from './sample';
+import { makeUnits, METRIC } from './units';
 import { makeView } from './view';
 import { dayValues, describe, localNow, warning } from './weather';
 import { findZonda, zondaWhen } from './zonda';
@@ -118,5 +119,18 @@ group('Zonda', () => {
     const one = f.hourly.wind_direction_10m.map((d, i) => (i === 2 * 24 + 15 ? 295 : d === 295 ? 180 : d));
     expect(findZonda(change({ wind_direction_10m: one }), city, now)).toBeNull();
     expect(findZonda(f, city, `${f.daily.time[3]}T00:00`)).toBeNull();
+  });
+});
+
+group('unidades', () => {
+  const us = makeUnits({ temp: 'f', wind: 'ms' }), metric = makeUnits(METRIC);
+  it('convierte temperaturas, diferencias y viento', () => {
+    expect([us.temp(0), us.temp(100), us.temp(-40), us.delta(10)]).toEqual(['32°', '212°', '-40°', '18°']);
+    expect(us.speedText(36)).toBe('10\u00a0m/s');
+    expect(us.speed(14)).toBe('3,9');
+  });
+  it('no muestra -0 ni inventa valores que faltan', () => {
+    expect(metric.temp(-0.3)).toBe('0°');
+    expect([metric.temp(null), metric.speedText(undefined)]).toEqual(['s/d', 's/d']);
   });
 });

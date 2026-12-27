@@ -1,11 +1,13 @@
 import { useReducedMotion, useSpring, useTransform, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { clock, dateText, describe, has, localNow, num } from '../lib/weather';
+import { useUnits } from '../lib/units';
 import type { View } from '../lib/view';
 import { Sky } from '../sky/Sky';
 import { IconButton } from './ui';
 
-function Temperature({ value }: { value: number }) {
+function Temperature({ value: celsius }: { value: number }) {
+  const value = useUnits().toTemp(celsius);
   const still = useReducedMotion();
   const spring = useSpring(value, { stiffness: 140, damping: 24 });
   const text = useTransform(spring, (v) => `${num(Math.round(v) + 0)}°`);
@@ -16,6 +18,7 @@ function Temperature({ value }: { value: number }) {
 interface Props { view: View; city: string; status: string; onRetry?: () => void; onSearch?: () => void; onInstall?: () => void; onAlerts?: () => void; alertsOn?: boolean }
 export function Hero({ view, city, status, onRetry, onSearch, onInstall, onAlerts, alertsOn }: Props) {
   const [ink, setInk] = useState('#0E2238');
+  const units = useUnits();
   const { at, date, hour, daily } = view, temp = at('temperature_2m');
   const now = localNow(view.f).slice(0, 13) === `${date}T${clock(hour).slice(0, 2)}`;
   return (
@@ -38,8 +41,8 @@ export function Hero({ view, city, status, onRetry, onSearch, onInstall, onAlert
           <div>
             <b data-testid="when">{now && 'Ahora, '}{clock(hour)}</b>
             <div>{describe(at('weather_code'), view.isDay)}</div>
-            <div>Sensación {num(at('apparent_temperature'))}°</div>
-            <div>Máx. {num(daily('temperature_2m_max') as number)}° · Mín. {num(daily('temperature_2m_min') as number)}°</div>
+            <div>Sensación {units.temp(at('apparent_temperature'))}</div>
+            <div>Máx. {units.temp(daily('temperature_2m_max') as number)} · Mín. {units.temp(daily('temperature_2m_min') as number)}</div>
           </div>
         </div>
       </div>

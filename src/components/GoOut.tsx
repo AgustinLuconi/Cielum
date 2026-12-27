@@ -1,9 +1,10 @@
 import { goOut } from '../lib/outdoor';
+import { useUnits } from '../lib/units';
 import type { View } from '../lib/view';
 import { Panel } from './ui';
 
 export function GoOut({ view, from }: { view: View; from: number }) {
-  const { score, best, take, why } = goOut(view, from);
+  const { score, best, take, why } = goOut(view, from, useUnits().temp);
   return (
     <Panel title="Cuándo conviene salir" tint="var(--salir-fondo)">
       <p className="num mt-2 text-2xl">{best ? `De ${best.from} a ${best.to} h` : from > 20 ? 'Queda poco del día' : 'Sin un rato ideal'}</p>

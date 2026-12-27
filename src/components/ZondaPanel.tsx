@@ -1,9 +1,10 @@
 import { num } from '../lib/weather';
+import { useUnits } from '../lib/units';
 import { zondaWhen, type Zonda } from '../lib/zonda';
 import { Panel, Stat } from './ui';
 
 export function ZondaPanel({ zonda, now }: { zonda: Zonda; now: string }) {
-  const when = zondaWhen(zonda, now);
+  const units = useUnits(), when = zondaWhen(zonda, now);
   return (
     <Panel title="Posible viento Zonda" tint="var(--color-aviso)" className="relative overflow-hidden">
       <svg viewBox="0 0 300 60" className="pointer-events-none absolute top-3 right-0 w-1/3 text-(--temp) opacity-35" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
@@ -11,9 +12,9 @@ export function ZondaPanel({ zonda, now }: { zonda: Zonda; now: string }) {
       </svg>
       <p className="num relative mt-2 text-2xl first-letter:uppercase">{when}</p>
       <div className="mt-3 grid grid-cols-3 gap-3">
-        <Stat label="Ráfagas" value={num(zonda.gust)} unit="km/h" />
+        <Stat label="Ráfagas" value={units.speed(zonda.gust)} unit={units.windUnit} />
         <Stat label="Humedad mín." value={num(zonda.humidity)} unit="%" />
-        <Stat label="Temperatura" value={`${num(zonda.temp)}°`} note={`${num(zonda.warmer)}° más que otros días`} />
+        <Stat label="Temperatura" value={units.temp(zonda.temp)} note={`${units.delta(zonda.warmer)} más que otros días`} />
       </div>
       <p className="mt-3"><b>Qué hacer:</b> cerrá puertas y ventanas, no prendas fuego, asegurá lo que se pueda volar y alejate de árboles y carteles.</p>
       <p className="note mt-2">Estimado con el pronóstico. Confirmalo en las <a className="font-semibold text-azul underline" href="https://www.smn.gob.ar/alertas" target="_blank" rel="noopener">alertas oficiales del SMN</a>.</p>
