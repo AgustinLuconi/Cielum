@@ -6,6 +6,8 @@ import type { View } from '../lib/view';
 import { clock, describe, has, isHail, num, pick, uvLevel, type Num } from '../lib/weather';
 import type { Zonda } from '../lib/zonda';
 import { rainRange, type Correction } from '../lib/blend';
+import type { Skill } from '../lib/skill';
+import { SkillPanel } from './SkillPanel';
 import type { Frost } from '../lib/frost';
 import { FrostPanel } from './FrostPanel';
 import { Confidence } from './Confidence';
@@ -73,7 +75,7 @@ function SunMoon({ view: { rise, set, hour, moon, flip, daily } }: { view: View 
   );
 }
 
-export function Panels({ view, from: start, zonda, frost, now, correction }: { frost: Frost | null; correction?: Correction | null; view: View; from: number; zonda: Zonda | null; now: string }) {
+export function Panels({ view, from: start, zonda, frost, now, correction, skill }: { skill?: Skill | null; frost: Frost | null; correction?: Correction | null; view: View; from: number; zonda: Zonda | null; now: string }) {
   const { at, airAt, values, daily, hour } = view;
   const units = useUnits(), range = rainRange(view.f, view.date);
   const wind = at('wind_speed_10m'), from = at('wind_direction_10m'), side = has(from) ? DIRECTIONS[Math.round(from / 45) % 8] : '';
@@ -86,6 +88,7 @@ export function Panels({ view, from: start, zonda, frost, now, correction }: { f
       {frost && <FrostPanel frost={frost} now={now} />}
       <GoOut view={view} from={start} />
       <Confidence forecast={view.f} iso={`${view.date}T${clock(hour)}`} correction={correction} />
+      {skill && correction && <SkillPanel skill={skill} station={correction.station} km={correction.km} />}
       <Panel title="Temperatura y humedad" tint="var(--temp-fondo)">
         <ScaleRow name="Temperatura" value={at('temperature_2m')} text={units.temp(at('temperature_2m'))} percent={heat} gradient={HEAT} />
         <ScaleRow name="Sensación térmica" value={at('apparent_temperature')} text={units.temp(at('apparent_temperature'))} percent={heat} gradient={HEAT} />

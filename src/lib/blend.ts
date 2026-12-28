@@ -82,8 +82,9 @@ export async function fetchCurrent(cities: City[], signal?: AbortSignal): Promis
 }
 
 /* ---------- Corrección con una medición real ---------- */
-export interface Observation { name: string; lat: number; lon: number; elevation: number; time: number; temp: number; dew: number | null }
-export interface Correction { station: string; km: number; time: number; measured: number; temp: number; dew: number }
+export interface Observation { id?: string; name: string; lat: number; lon: number; elevation: number; time: number; temp: number; dew: number | null }
+/** `offsets`: ajuste aprendido de la última semana para cada hora UTC del día (ver skill.ts) */
+export interface Correction { id?: string; lat: number; lon: number; elevation: number; offsets?: number[]; station: string; km: number; time: number; measured: number; temp: number; dew: number }
 
 const LIMIT = 7, FADE = 6; // grados como mucho, y horas que tarda en apagarse
 export const kilometers = (a: Pick<City, 'lat' | 'lon'>, b: Pick<City, 'lat' | 'lon'>) => Math.hypot((a.lat - b.lat) * 111, (((((a.lon - b.lon + 180) % 360) + 360) % 360) - 180) * 111 * Math.cos((a.lat * Math.PI) / 180));
@@ -96,13 +97,20 @@ export async function fetchCorrection({ lat, lon }: City, signal?: AbortSignal):
   const [base, models] = await Promise.all([json<{ hourly: Hourly & { time: number[] } }>(`https://api.open-meteo.com/v1/forecast?${where}&hourly=${keys}`, signal), fetchModels(where, keys, signal)]);
   const h = blend(base.hourly, models, keys), at = (v: Num[]) => { const i = h.time.findLastIndex((t) => t <= o.time), a = v[i], b = v[i + 1] ?? a; return has(a) && has(b) ? a + ((b - a) * (o.time - h.time[i])) / 3600 : null; };
   const temp = at(h.temperature_2m), dew = at(h.dew_point_2m);
-  return has(temp) ? { station: o.name, km: kilometers({ lat, lon }, o), time: o.time, measured: o.temp, temp: o.temp - temp, dew: has(dew) && has(o.dew) ? o.dew - dew : 0 } : null;
+  return has(temp) ? { id: o.id, lat: o.lat, lon: o.lon, elevation: o.elevation, station: o.name, km: kilometers({ lat, lon }, o), time: o.time, measured: o.temp, temp: o.temp - temp, dew: has(dew) && has(o.dew) ? o.dew - dew : 0 } : null;
 }
 
 /** Cuánto pesa la corrección: todo al momento de medir y en la estación, y cada vez menos con las horas y la distancia */
 export const weight = (c: Correction, time: number) => Math.exp(-Math.abs(time - c.time) / 3600 / FADE) * Math.exp(-c.km / 50);
 const humidity = (t: number, d: number) => { const e = (x: number) => Math.exp((17.625 * x) / (243.04 + x)); return Math.min(100, Math.max(1, (100 * e(d)) / e(t))); };
-export const shift = (c: Correction, time: number) => Math.max(-LIMIT, Math.min(LIMIT, c.temp)) * weight(c, time);
+/** Ajuste aprendido para un momento, entre las dos horas más cercanas */
+export function offsetAt(offsets: number[] | undefined, time: number) {
+  if (!offsets?.length) return 0;
+  const h = (time % 86400) / 3600, i = Math.floor(h);
+  return offsets[i] + (offsets[(i + 1) % 24] - offsets[i]) * (h - i);
+}
+/** El error habitual de cada hora vale para todos los días; la diferencia de este momento, solo para las próximas horas */
+export const shift = (c: Correction, time: number) => offsetAt(c.offsets, time) * Math.exp(-c.km / 50) + Math.max(-LIMIT, Math.min(LIMIT, c.temp - offsetAt(c.offsets, c.time))) * weight(c, time);
 
 export function correct<T extends object>(hourly: T, times: number[], c: Correction | null | undefined): T {
   if (!c) return hourly;
@@ -114,7 +122,7 @@ export function correct<T extends object>(hourly: T, times: number[], c: Correct
     const dew = add(h.dew_point_2m, (t) => dewShift * weight(c, t)).map((d, i) => { const t = temp[i]; return has(d) && has(t) ? Math.min(d, t) : d; });
     out.dew_point_2m = dew;
     // Lejos de la medición no hay nada que corregir: queda la humedad del pronóstico
-    out.relative_humidity_2m = h.relative_humidity_2m.map((r, i) => { const t = temp[i], d = dew[i]; return weight(c, times[i]) > 0.02 && has(t) && has(d) ? humidity(t, d) : r; });
+    out.relative_humidity_2m = h.relative_humidity_2m.map((r, i) => { const t = temp[i], d = dew[i]; return (weight(c, times[i]) > 0.02 || Math.abs(shift(c, times[i])) > 0.1) && has(t) && has(d) ? humidity(t, d) : r; });
   }
   return { ...hourly, ...out };
 }

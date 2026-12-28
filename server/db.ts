@@ -9,7 +9,7 @@ let ready: Promise<Sql> | undefined;
 export function database(): Promise<Sql> {
   const url = process.env.DATABASE_URL;
   if (!url) return Promise.reject(new Error('Falta DATABASE_URL'));
-  ready ??= (async () => { const sql = neon(url) as unknown as Sql; await createTables(sql); return sql; })().catch((e: unknown) => { ready = undefined; throw e; });
+  ready ??= (async () => { const sql = neon(url) as unknown as Sql; await createTables(sql).catch(() => createTables(sql)); /* si dos pedidos las crean a la vez, uno falla: al repetir ya existen */ return sql; })().catch((e: unknown) => { ready = undefined; throw e; });
   return ready;
 }
 

@@ -1,3 +1,4 @@
+import { measure, type Reading } from './skill';
 import { plain, rankPlaces } from './weather';
 import { describe as group, expect, it } from 'vitest';
 import { findFrost } from './frost';
@@ -174,7 +175,7 @@ group('pronóstico combinado', () => {
 });
 
 group('corrección con la estación', () => {
-  const c: Correction = { station: 'El Plumerillo', km: 0, time: 0, measured: 33, temp: 4, dew: -2 }, series = { temperature_2m: [30, 30, 30], apparent_temperature: [31, 31, 31], dew_point_2m: [10, 10, 10], relative_humidity_2m: [29, 29, 29] };
+  const c: Correction = { lat: -32.8, lon: -68.8, elevation: 700, station: 'El Plumerillo', km: 0, time: 0, measured: 33, temp: 4, dew: -2 }, series = { temperature_2m: [30, 30, 30], apparent_temperature: [31, 31, 31], dew_point_2m: [10, 10, 10], relative_humidity_2m: [29, 29, 29] };
   it('corrige del todo al medir y se va apagando con las horas y la distancia', () => {
     const t = correct(series, [0, 6 * 3600, 72 * 3600], c).temperature_2m as number[];
     expect(t[0]).toBeCloseTo(34); expect(t[1]).toBeCloseTo(30 + 4 / Math.E); expect(t[2]).toBeCloseTo(30, 2);
@@ -228,5 +229,34 @@ group('helada', () => {
   it('no la inventa con calor ni se pasa de 24 horas con frío continuo', () => {
     expect(findFrost(f, `${day[0]}T15:00`)).toBeNull();
     expect(findFrost(make(() => -8), `${day[0]}T15:00`)!.hours).toBe(24);
+  });
+});
+
+group('acierto medido', () => {
+  const t0 = Date.UTC(2026, 11, 20) / 1000, times = Array.from({ length: 169 }, (_, i) => t0 + i * 3600), real = (t: number) => 25 + 8 * Math.sin((t / 86400) * 2 * Math.PI);
+  const noise = (i: number, k: number) => Math.sin(i * 12.9898 + k * 78.233) * 1.5, hour = (t: number) => (t % 86400) / 3600;
+  const readings = times.slice(0, 168).map((t): Reading => [t, real(t)]);
+  // Todos los modelos pronostican 3° de más a la tarde y a la noche aciertan
+  const make = (bias: (t: number) => number) => Object.fromEntries(['ecmwf_ifs025', 'gfs_seamless', 'icon_seamless', 'gem_seamless'].map((m, k) => [m, times.map((t, i) => real(t) + bias(t) + noise(i, k))]));
+  it('aprende el error de cada hora y mejora en días que no usó para aprender', () => {
+    const s = measure(times, make((t) => (hour(t) >= 12 && hour(t) < 20 ? 3 : 0)), readings)!;
+    expect(s).toMatchObject({ days: 7, samples: 168 });
+    expect(s.own).toBeLessThan(s.plain * 0.75);
+    expect(s.offsets[16]).toBeLessThan(-2); expect(s.offsets[16]).toBeGreaterThan(-3.3); expect(Math.abs(s.offsets[4])).toBeLessThan(0.5);
+    expect(s.models).toHaveLength(4);
+  });
+  it('si no hay un error que se repita, no toca nada', () => {
+    const s = measure(times, make((t) => (Math.floor((t - t0) / 86400) % 2 ? 2 : -2)), readings)!;
+    expect(s.offsets).toEqual([]); expect(s.own).toBe(s.plain);
+  });
+  it('con pocos datos o pocos modelos no opina', () => {
+    const f = make(() => 0);
+    expect(measure(times, f, readings.slice(0, 40))).toBeNull();
+    expect(measure(times, { gfs_seamless: f.gfs_seamless, icon_seamless: f.icon_seamless }, readings)).toBeNull();
+  });
+  it('el ajuste vale para otros días y no se suma dos veces con la medición de ahora', () => {
+    const base = { lat: 0, lon: 0, elevation: 0, station: 'X', km: 0, time: 0, measured: 30, temp: -2, dew: 0, offsets: Array<number>(24).fill(-2) };
+    const t = correct({ temperature_2m: [30, 30] }, [0, 5 * 86400], base).temperature_2m;
+    expect(t[0]).toBeCloseTo(28); expect(t[1]).toBeCloseTo(28);
   });
 });
