@@ -50,6 +50,8 @@ Las tablas y las claves para firmar los avisos se crean solas. El plan gratis de
 - Helada (2 °C o menos a 2 m; se puede apagar): hasta 16 horas antes, con la mínima y la hora.
 - De 23 a 7 h, solo lo que empieza en menos de 3 horas.
 
+Las temperaturas llevan la misma corrección que la app (medición del aeropuerto cercano y error habitual de la última semana). Si no está disponible, avisa con el pronóstico sin corregir.
+
 Se guardan los lugares elegidos y su nombre (con 1 km de precisión) y los datos de suscripción del navegador. Se borran al desactivar los avisos.
 
 Si en el historial de Schedules aparecen errores 502, Open-Meteo no respondió para alguna ciudad: puede pasar porque el límite gratuito es por dirección y Vercel la comparte. Se reintenta a la hora siguiente.

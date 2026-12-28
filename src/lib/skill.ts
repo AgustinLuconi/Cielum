@@ -43,10 +43,11 @@ export function measure(times: number[], forecasts: Partial<Record<Model, Num[]>
   };
 }
 
-export async function fetchSkill(c: Pick<Correction, 'id' | 'lat' | 'lon' | 'elevation'>, signal?: AbortSignal): Promise<Skill | null> {
+const askHistory = (id: string, signal?: AbortSignal) => json<{ readings: Reading[] }>(`./api/history?id=${id}`, signal).then((r) => r.readings);
+export async function fetchSkill(c: Pick<Correction, 'id' | 'lat' | 'lon' | 'elevation'>, signal?: AbortSignal, history = askHistory): Promise<Skill | null> {
   const ids = Object.keys(MODELS) as Model[], key = 'temperature_2m_previous_day1';
-  const [{ readings }, { hourly }] = await Promise.all([
-    json<{ readings: Reading[] }>(`./api/history?id=${c.id}`, signal),
+  const [readings, { hourly }] = await Promise.all([
+    history(c.id!, signal),
     json<{ hourly: { time: number[] } & Record<string, Num[]> }>(`https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&elevation=${c.elevation}&past_days=7&forecast_days=1&timeformat=unixtime&timezone=GMT&hourly=${key}&models=${ids}`, signal),
   ]);
   return measure(hourly.time, Object.fromEntries(ids.map((m) => [m, hourly[`${key}_${m}`]])), readings);

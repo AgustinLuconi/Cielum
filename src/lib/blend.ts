@@ -89,9 +89,10 @@ export interface Correction { id?: string; lat: number; lon: number; elevation: 
 const LIMIT = 7, FADE = 6; // grados como mucho, y horas que tarda en apagarse
 export const kilometers = (a: Pick<City, 'lat' | 'lon'>, b: Pick<City, 'lat' | 'lon'>) => Math.hypot((a.lat - b.lat) * 111, (((((a.lon - b.lon + 180) % 360) + 360) % 360) - 180) * 111 * Math.cos((a.lat * Math.PI) / 180));
 
+const askStation = ({ lat, lon }: Pick<City, 'lat' | 'lon'>, signal?: AbortSignal) => json<{ observation: Observation | null }>(`./api/observation?lat=${lat.toFixed(1)}&lon=${lon.toFixed(1)}`, signal).then((r) => r.observation);
 /** Compara lo que midió la estación más cercana con lo que el pronóstico decía para esa estación y esa hora */
-export async function fetchCorrection({ lat, lon }: City, signal?: AbortSignal): Promise<Correction | null> {
-  const { observation: o } = await json<{ observation: Observation | null }>(`./api/observation?lat=${lat.toFixed(1)}&lon=${lon.toFixed(1)}`, signal);
+export async function fetchCorrection({ lat, lon }: Pick<City, 'lat' | 'lon'>, signal?: AbortSignal, station = askStation): Promise<Correction | null> {
+  const o = await station({ lat, lon }, signal);
   if (!o) return null;
   const keys = ['temperature_2m', 'dew_point_2m'], where = `latitude=${o.lat}&longitude=${o.lon}&elevation=${o.elevation}&past_hours=3&forecast_hours=2&timeformat=unixtime&timezone=GMT`;
   const [base, models] = await Promise.all([json<{ hourly: Hourly & { time: number[] } }>(`https://api.open-meteo.com/v1/forecast?${where}&hourly=${keys}`, signal), fetchModels(where, keys, signal)]);

@@ -1,9 +1,10 @@
 import { PGlite } from '@electric-sql/pglite';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MODELS } from '../src/lib/blend';
 import * as webpush from 'web-push';
 import { sampleWeather } from '../src/lib/sample';
 import { notices, summary } from '../src/lib/alerts';
-import { check } from './check';
+import { check, loadForecast } from './check';
 import { nearest, readings } from './observation';
 import { createTables, pushKeys, type Sql } from './db';
 import type { Message, Send } from './push';
@@ -138,5 +139,34 @@ describe('estación más cercana', () => {
     for (const bad of [{ ...same, obsTime: t - 7200 }, { ...same, lat: -34 }, { ...same, temp: null }, { ...same, temp: 99 }, { ...same, obsTime: undefined }]) expect(nearest([bad], me, now)).toBeNull();
     expect(nearest([{ ...same, dewp: 40 }], me, now)!.dew).toBeNull();
     expect(nearest([], me, now)).toBeNull();
+  });
+});
+
+describe('avisos con la temperatura corregida', () => {
+  const now = Math.floor(Date.now() / 36e5) * 3600, times = Array.from({ length: 240 }, (_, i) => now + i * 3600), iso = times.map((t) => new Date(t * 1000).toISOString().slice(0, 16)), ids = Object.keys(MODELS);
+  // El pronóstico da 4°; en la estación, los modelos siempre dan 3° de más y ahora también
+  const serve = (down: (url: string) => boolean = () => false) => vi.stubGlobal('fetch', async (input: string) => {
+    const url = String(input), q = new URL(url).searchParams;
+    if (down(url)) return new Response('', { status: 502 });
+    const series = (t: unknown[], key: string, v: number) => ({ time: t, ...Object.fromEntries((q.get('hourly') ?? '').split(',').flatMap((k) => (q.has('models') ? ids.map((m) => [`${k}_${m}`, t.map(() => (k.startsWith(key) ? v : 0))]) : [[k, t.map(() => (k.startsWith(key) ? v : 0))]]))) });
+    if (url.includes('aviationweather')) { const m = (t: number) => ({ icaoId: 'SAME', obsTime: t, temp: 1, dewp: 0, lat: -32.89, lon: -68.85, elev: 709, name: 'Mendoza' }); return Response.json(q.has('hours') ? Array.from({ length: 168 }, (_, i) => m(now - i * 3600)) : [m(now)]); }
+    if (url.includes('previous-runs')) return Response.json({ hourly: series(Array.from({ length: 192 }, (_, i) => now - (170 - i) * 3600), 'temperature', 4) });
+    if (q.has('past_hours')) return Response.json({ hourly: series([-3, -2, -1, 0, 1].map((h) => now + h * 3600), 'temperature', 4) });
+    return Response.json({ utc_offset_seconds: 0, hourly: series(iso, 'temperature', 4) });
+  });
+  const place = { name: 'Finca', lat: -32.89, lon: -68.85 };
+  afterEach(() => vi.unstubAllGlobals());
+  it('detecta una helada que el pronóstico sin corregir no veía, también para mañana', async () => {
+    serve(); const f = await loadForecast(place);
+    expect(f.adjusted).toBe(true); expect(f.hourly.temperature_2m[0]).toBeCloseTo(1); expect(f.hourly.temperature_2m[30]).toBeLessThan(2);
+    expect(notices(f, place, now * 1000).map((n) => n.kind)).toContain('helada');
+  });
+  it('sin el historial usa solo la medición de ahora', async () => {
+    serve((u) => u.includes('hours=168')); const f = await loadForecast(place);
+    expect(f.hourly.temperature_2m[0]).toBeCloseTo(1); expect(f.hourly.temperature_2m[60]).toBeCloseTo(4, 1);
+  });
+  it('si la estación no responde, avisa igual con el pronóstico sin corregir', async () => {
+    serve((u) => u.includes('aviationweather')); const f = await loadForecast(place);
+    expect(f.adjusted).toBe(false); expect(f.hourly.temperature_2m[0]).toBe(4);
   });
 });
