@@ -18,3 +18,14 @@ export function nearest(list: Metar[], at: { lat: number; lon: number }, now = D
 
 /** Temperaturas en orden, sin repetidas ni valores imposibles */
 export const readings = (list: Metar[]): Reading[] => [...new Map(list.flatMap((m) => (typeof m.obsTime === 'number' && typeof m.temp === 'number' && Math.abs(m.temp) <= 60 ? [[m.obsTime, m.temp] as Reading] : [])))].toSorted((a, b) => a[0] - b[0]);
+
+async function metar(query: string): Promise<Metar[]> {
+  const r = await fetch(`https://aviationweather.gov/api/data/metar?${query}&format=json`, { headers: { 'user-agent': 'Cielum (https://github.com/AgustinLuconi/Cielum)' }, signal: AbortSignal.timeout(9000) });
+  if (!r.ok) throw new Error(`Error ${r.status}`);
+  return r.status === 204 ? [] : ((await r.json()) as Metar[]);
+}
+export async function stationNear({ lat, lon }: { lat: number; lon: number }): Promise<Observation | null> {
+  const side = 0.45, wide = side / Math.cos((lat * Math.PI) / 180), box = [lat - side, Math.max(-180, lon - wide), lat + side, Math.min(180, lon + wide)].map((v) => v.toFixed(2));
+  return nearest(await metar(`bbox=${box}`), { lat, lon });
+}
+export const lastWeek = async (id: string) => readings(await metar(`ids=${id}&hours=168`));
